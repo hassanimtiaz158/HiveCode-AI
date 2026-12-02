@@ -4,7 +4,14 @@ from langgraph.types import Command
 
 from app.orchestrator.graph import build_project_graph
 from app.orchestrator.state import ProjectGraphState
+from unittest.mock import patch
 
+
+@pytest.fixture(autouse=True)
+def mock_sandbox_in_graph_tests():
+    """Keep graph transition tests offline regardless of local .env E2B_API_KEY."""
+    with patch("app.core.config.settings.sandbox_provider", "mock"):
+        yield
 
 @pytest.fixture
 def memory_graph():
