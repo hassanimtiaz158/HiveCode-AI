@@ -10,6 +10,7 @@ from app.agents.router import route_intent
 from app.core.ws_manager import ws_manager
 from app.orchestrator.state import ProjectGraphState
 from contracts.plan import PlanContract
+from app.sandbox.runner import get_sandbox_runner
 
 logger = logging.getLogger(__name__)
 
@@ -158,10 +159,22 @@ async def editor_node(state: ProjectGraphState) -> Dict[str, Any]:
 
 
 async def sandbox_node(state: ProjectGraphState) -> Dict[str, Any]:
-    """Simulates or invokes the sandbox compiler & test execution."""
-    build_result = state.get("build_result") or {"exit_code": 0, "stderr": "", "stdout": "Build succeeded"}
-    return {"build_result": build_result}
+    """
+    Runs the 4-stage build pipeline (install, tsc, lint, vite build) inside E2B microVM.
+    """
+    files = state.get("files") or state.get("generated_files") or {}
+    runner = get_sandbox_runner()
 
+    # Preserve pre-seeded build_result when running offline/mock tests
+    if runner.__class__.__name__ == "MockSandboxRunner" and state.get("build_result"):
+        return {"build_result": state["build_result"]}
+
+    build_contract = await runner.execute_build(files)
+    logger.info(
+        f"[SANDBOX] Build finished: success={build_contract.success}, "
+        f"exit_code={build_contract.exit_code}, failing_files={build_contract.failing_files}"
+    )
+    return {"build_result": build_contract.model_dump()}
 
 async def fixer_node(state: ProjectGraphState) -> Dict[str, Any]:
     """Self-healing node that repairs build errors up to a 3-attempt ceiling."""

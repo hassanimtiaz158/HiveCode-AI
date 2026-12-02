@@ -54,6 +54,12 @@ class Settings(BaseSettings):
     llm_base_url: str = "https://openrouter.ai/api/v1"
     groq_api_key: str = ""
 
+    # E2B Sandbox Execution (Phase 6)
+    sandbox_provider: str = "e2b"  # e2b | mock
+    e2b_api_key: str = ""
+    e2b_template: str = ""
+    sandbox_timeout_seconds: int = 300
+    
     @model_validator(mode="after")
     def _validate_production(self):
         if self.env in ("staging", "production"):
