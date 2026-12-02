@@ -19,6 +19,7 @@ INVIOLABLE RULES FOR FILE GENERATION:
    - Use React 18/19 functional components with TypeScript.
    - Export the exact symbol(s) required by the architectural plan.
    - Define clean TypeScript interfaces for any component props.
+   - Do NOT write `import React from "react";` unless `React.` is referenced directly (tsconfig uses `"jsx": "react-jsx"` and `"noUnusedLocals": true`).
 3. TAILWIND CSS STYLING:
    - Use clean, modern Tailwind CSS classes.
    - Ensure responsive layout (mobile-first, with sm:, md:, lg: breakpoints).
@@ -237,7 +238,7 @@ def get_fallback_file_content(
 
     # 2. Navbar.tsx
     if "Navbar" in path:
-        return """import React, { useState } from "react";
+        return """import { useState } from "react";
 import siteData from "../../data/site.json";
 import { Menu, X, MessageCircle } from "lucide-react";
 
@@ -322,8 +323,7 @@ export function Navbar() {
 
     # 3. Hero.tsx
     if "Hero" in path:
-        return """import React from "react";
-import siteData from "../../data/site.json";
+        return """import siteData from "../../data/site.json";
 import { ArrowRight, MessageCircle } from "lucide-react";
 
 export function Hero() {
@@ -368,8 +368,7 @@ export function Hero() {
 
     # 4. ProductCatalog.tsx or Features.tsx
     if "Product" in path or "Catalog" in path or "Features" in path:
-        return """import React from "react";
-import siteData from "../../data/site.json";
+        return """import siteData from "../../data/site.json";
 import { ShieldCheck, Truck, MessageCircle, ShoppingBag } from "lucide-react";
 
 export function ProductCatalog() {
@@ -434,8 +433,7 @@ export function ProductCatalog() {
 
     # 5. Footer.tsx
     if "Footer" in path:
-        return """import React from "react";
-import siteData from "../../data/site.json";
+        return """import siteData from "../../data/site.json";
 import { Phone, Mail, MapPin, MessageCircle } from "lucide-react";
 
 export function Footer() {
@@ -490,9 +488,7 @@ export function Footer() {
 
     # 6. src/App.tsx
     if "App" in path:
-        return """import React from "react";
-import siteData from "../data/site.json";
-import { Navbar } from "./components/Navbar";
+        return """import { Navbar } from "./components/Navbar";
 import { Hero } from "./components/Hero";
 import { ProductCatalog } from "./components/ProductCatalog";
 import { Footer } from "./components/Footer";
@@ -513,12 +509,12 @@ export default function App() {
 
     # Generic fallback component
     export_symbol = file_action.exports[0] if file_action.exports else "Component"
-    return f"""import React from "react";
-import siteData from "../../data/site.json";
+    return f"""import siteData from "../../data/site.json";
 
 export function {export_symbol}() {{
   return (
     <div className="p-4 rounded-xl bg-slate-900 border border-white/10 text-white">
+      <span className="sr-only">{{siteData.business.name}}</span>
       <h3 className="text-lg font-bold">{export_symbol}</h3>
       <p className="text-sm text-slate-400 mt-1">{file_action.description}</p>
     </div>

@@ -1,4 +1,3 @@
-import React from "react";
 import siteData from "../data/site.json";
 import { MessageCircle, ShieldCheck, Truck, Phone, Mail, MapPin } from "lucide-react";
 
