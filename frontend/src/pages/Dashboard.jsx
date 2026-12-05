@@ -1,23 +1,34 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, CheckCircle2, FileCode, Layers, Loader2, LogOut, Mic, Sparkles } from "lucide-react";
-import { Link, useNavigate } from "react-router-dom";
+import {
+  ArrowLeft,
+  CheckCircle2,
+  FileCode2,
+  FolderKanban,
+  History,
+  Loader2,
+  Rocket,
+  Sparkles,
+} from "lucide-react";
+import { Link } from "react-router-dom";
 import { ClarifierQuestionCard } from "../components/chat/ClarifierQuestionCard";
 import { FileGenerationProgress } from "../components/chat/FileGenerationProgress";
 import { VoiceIntakeCard } from "../components/landing/VoiceIntakeCard";
+import { AppLayout } from "../components/site/AppLayout";
 import {
   invokeProjectGraph,
   resumeProjectGraph,
   submitClarifyAnswers,
 } from "../services/projectService";
 import { useAuth } from "../store/auth";
+import { useWorkspace } from "../store/workspace";
 
 export function Dashboard() {
   const user = useAuth((state) => state.user);
-  const logout = useAuth((state) => state.logout);
-  const navigate = useNavigate();
+  const projects = useWorkspace((state) => state.projects);
+  const activeProjectId = useWorkspace((state) => state.activeProjectId);
+  const setActiveProjectId = useWorkspace((state) => state.setActiveProjectId);
 
   const [brief, setBrief] = useState("");
-  const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [loadingStage, setLoadingStage] = useState("clarifying");
   const [errorMessage, setErrorMessage] = useState("");
@@ -37,7 +48,8 @@ export function Dashboard() {
   const wsRef = useRef(null);
 
   const displayName = user?.full_name?.trim() || "User";
-  const projectId = user?.id || "demo-project-id";
+  const activeProject = projects.find((p) => p.id === activeProjectId) || projects[0];
+  const projectId = activeProject?.id || user?.id || "demo-project-id";
 
   useEffect(() => {
     return () => {
@@ -46,17 +58,6 @@ export function Dashboard() {
       }
     };
   }, []);
-
-  async function handleLogout() {
-    if (isLoggingOut) return;
-    setIsLoggingOut(true);
-    try {
-      await logout();
-      navigate("/login", { replace: true });
-    } finally {
-      setIsLoggingOut(false);
-    }
-  }
 
   async function handleConfirmBrief(prompt) {
     setBrief(prompt);
@@ -186,49 +187,63 @@ export function Dashboard() {
   }
 
   return (
-    <div className="relative min-h-screen overflow-hidden bg-navy-950 text-slate-200">
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-        <div className="absolute -left-32 -top-32 h-[28rem] w-[28rem] rounded-full bg-brand-violet/20 blur-3xl" />
-        <div className="absolute -right-32 top-24 h-[26rem] w-[26rem] rounded-full bg-brand-blue/20 blur-3xl" />
-      </div>
-
-      <header className="relative z-10 mx-auto flex w-full max-w-5xl items-center justify-between gap-4 px-5 py-5 sm:px-8">
-        <Link className="flex shrink-0 items-center gap-2.5" to="/">
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-gradient shadow-glow">
-            <Mic className="h-5 w-5 text-white" />
-          </span>
-          <span className="hidden text-base font-semibold text-white sm:inline">
-            Voice-to-Website AI
-          </span>
-        </Link>
-        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-          <span className="max-w-[9rem] truncate text-xs text-slate-400 sm:max-w-xs sm:text-sm">
-            <span className="hidden sm:inline">Signed in as </span>
-            <span className="font-medium text-slate-200">{displayName}</span>
-          </span>
-          <button
-            className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl border border-white/10 px-3 text-xs font-semibold text-slate-200 transition hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm"
-            disabled={isLoggingOut}
-            onClick={handleLogout}
-            type="button"
+    <AppLayout
+      actions={
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-semibold text-white hover:bg-white/10"
+            to="/projects"
           >
-            <LogOut className="h-4 w-4" />
-            {isLoggingOut ? "Signing out..." : "Log out"}
-          </button>
+            <FolderKanban className="h-3.5 w-3.5 text-brand-cyan" /> All Projects
+          </Link>
+          {activeProject && (
+            <>
+              <Link
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-semibold text-white hover:bg-white/10"
+                to={`/projects/${activeProject.id}/versions`}
+              >
+                <History className="h-3.5 w-3.5 text-brand-violet" /> Versions (v{activeProject.current_version})
+              </Link>
+              <Link
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-semibold text-white hover:bg-white/10"
+                to={`/projects/${activeProject.id}/versions/${activeProject.current_version}/files`}
+              >
+                <FileCode2 className="h-3.5 w-3.5 text-amber-300" /> Files
+              </Link>
+              <Link
+                className="btn-primary w-auto px-3.5 text-xs"
+                to={`/deploy/request?projectId=${activeProject.id}&version=${activeProject.current_version}`}
+              >
+                <Rocket className="h-3.5 w-3.5" /> Request Deploy
+              </Link>
+            </>
+          )}
         </div>
-      </header>
-
-      <main className="relative z-10 mx-auto w-full max-w-4xl px-5 pb-16 sm:px-8">
-        <section className="animate-fade-rise py-6 text-center sm:py-10">
-          <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs font-medium uppercase tracking-wider text-brand-cyan">
-            <Sparkles className="h-3.5 w-3.5" /> Dashboard
-          </span>
-          <h1 className="mt-3 text-3xl font-bold text-white sm:text-4xl">
-            Welcome, {displayName}
-          </h1>
-          <p className="mx-auto mt-2 max-w-2xl text-sm leading-relaxed text-slate-400 sm:text-base">
-            Speak or type the website you want to build. Our AI will clarify your specifications before generating your source code.
-          </p>
+      }
+      subtitle="Speak or type the website you want to build. Our AI clarifies specifications before generating verified source code."
+      title={`Welcome, ${displayName}`}
+    >
+      <div className="mx-auto max-w-4xl">
+        {/* Active Project Selector Strip */}
+        <section className="mb-6 flex flex-col justify-between gap-3 rounded-2xl border border-white/10 bg-navy-900/70 p-4 sm:flex-row sm:items-center">
+          <div className="flex items-center gap-2.5">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-brand-cyan">
+              <Sparkles className="h-3.5 w-3.5" /> AI Voice Studio
+            </span>
+            <span className="text-xs text-slate-400">Active Project:</span>
+          </div>
+          <select
+            aria-label="Active project"
+            className="auth-field min-h-[38px] py-1.5 text-xs sm:max-w-xs"
+            onChange={(e) => setActiveProjectId(e.target.value)}
+            value={activeProject?.id || ""}
+          >
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name} (v{p.current_version})
+              </option>
+            ))}
+          </select>
         </section>
 
         {errorMessage && (
@@ -261,13 +276,23 @@ export function Dashboard() {
               </div>
             )}
 
-            <button
-              className="mt-6 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg transition hover:bg-indigo-500"
-              onClick={handleReset}
-              type="button"
-            >
-              <ArrowLeft className="h-4 w-4" /> Build Another Website
-            </button>
+            <div className="flex flex-wrap justify-center gap-3 pt-2">
+              <button
+                className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg transition hover:bg-indigo-500"
+                onClick={handleReset}
+                type="button"
+              >
+                <ArrowLeft className="h-4 w-4" /> Build Another Website
+              </button>
+              {activeProject && (
+                <Link
+                  className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/5 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-white/10"
+                  to={`/deploy/request?projectId=${activeProject.id}&version=${activeProject.current_version}`}
+                >
+                  <Rocket className="h-4 w-4 text-brand-cyan" /> Request Live Deployment
+                </Link>
+              )}
+            </div>
           </section>
         ) : brief ? (
           <div className="space-y-6">
@@ -326,7 +351,7 @@ export function Dashboard() {
         ) : (
           <VoiceIntakeCard onConfirm={handleConfirmBrief} />
         )}
-      </main>
-    </div>
+      </div>
+    </AppLayout>
   );
 }

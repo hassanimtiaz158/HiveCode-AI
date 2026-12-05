@@ -30,14 +30,14 @@ beforeEach(() => {
 });
 
 describe("login flow", () => {
-  it("signs in, stores the user and opens the dashboard", async () => {
+  it("signs in, stores the user and opens the subscription screen", async () => {
     signIn.mockResolvedValueOnce(USER);
     renderApp({ route: "/login" });
 
     fillCredentials();
     fireEvent.click(screen.getByRole("button", { name: /sign in/i }));
 
-    await screen.findByRole("heading", { name: /welcome, ada lovelace/i }, { timeout: 4000 });
+    await screen.findByRole("heading", { name: /subscriptions & quotas/i }, { timeout: 4000 });
 
     expect(signIn).toHaveBeenCalledTimes(1);
     expect(signIn.mock.calls[0][0]).toEqual({
@@ -103,14 +103,14 @@ describe("login flow", () => {
 
     await screen.findByRole(
       "heading",
-      { name: /welcome, user/i },
+      { name: /subscriptions & quotas/i },
       { timeout: 4000 },
     );
 
     expect(useAuth.getState().user).toEqual({ id: "local", email: "new.user@example.com" });
     expect(useAuth.getState().status).toBe("authenticated");
     expect(screen.queryByText(/new.user@example.com/i)).toBeNull();
-    expect(screen.getByRole("button", { name: /start voice recording/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /select pro merchant/i })).toBeTruthy();
   });
 
   it("returns to the originating route after a successful sign-in", async () => {
@@ -137,5 +137,36 @@ describe("login flow", () => {
     await screen.findByRole("heading", { name: /welcome, ada lovelace/i }, { timeout: 4000 });
     expect(screen.getByRole("heading", { name: /tell us what to build/i })).toBeTruthy();
     expect(screen.getByRole("button", { name: /start voice recording/i })).toBeTruthy();
+  });
+
+  it("routes a developer sign-in directly to the developer portal", async () => {
+    signIn.mockResolvedValueOnce({
+      id: "dev-1",
+      email: "dev@example.com",
+      full_name: "Zainab Ahmed",
+      role: "developer",
+    });
+    renderApp({ route: "/login" });
+
+    fillCredentials("dev@example.com");
+    fireEvent.click(screen.getByRole("button", { name: /sign in/i }));
+
+    await screen.findByRole("heading", { name: /developer portal/i }, { timeout: 4000 });
+    expect(screen.queryByRole("link", { name: /subscription & plans/i })).toBeNull();
+  });
+
+  it("routes an admin sign-in directly to the admin console", async () => {
+    signIn.mockResolvedValueOnce({
+      id: "adm-1",
+      email: "admin@voicetoai.com",
+      full_name: "Super Admin",
+      role: "admin",
+    });
+    renderApp({ route: "/login" });
+
+    fillCredentials("admin@voicetoai.com");
+    fireEvent.click(screen.getByRole("button", { name: /sign in/i }));
+
+    await screen.findByRole("heading", { name: /admin operations console/i }, { timeout: 4000 });
   });
 });

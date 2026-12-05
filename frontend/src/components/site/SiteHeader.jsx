@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Menu, Mic, X } from "lucide-react";
 import { Link, NavLink } from "react-router-dom";
 import { useAuth } from "../../store/auth";
+import { getUserRole } from "../../utils/roles";
 
 const PUBLIC_LINKS = [
   { label: "About", to: "/about" },
@@ -26,6 +27,9 @@ function mobileLinkClass({ isActive }) {
 export function SiteHeader() {
   const user = useAuth((state) => state.user);
   const [menuOpen, setMenuOpen] = useState(false);
+  const role = getUserRole(user);
+  const workspaceRoute =
+    role === "developer" ? "/developer-portal" : role === "admin" ? "/admin" : "/dashboard";
 
   useEffect(() => {
     if (!menuOpen) return undefined;
@@ -66,7 +70,7 @@ export function SiteHeader() {
 
         <div className="hidden items-center gap-2 md:flex">
           {user ? (
-            <Link className="btn-primary w-auto px-4 text-sm" to="/dashboard">
+            <Link className="btn-primary w-auto px-4 text-sm" to={workspaceRoute}>
               Open dashboard
             </Link>
           ) : (
@@ -115,7 +119,7 @@ export function SiteHeader() {
               <Link
                 className="btn-primary w-full text-sm"
                 onClick={closeMenu}
-                to="/dashboard"
+                to={workspaceRoute}
               >
                 Open dashboard
               </Link>

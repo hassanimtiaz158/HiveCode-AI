@@ -95,7 +95,7 @@ async def signup(body: SignupRequest, db: AsyncSession = Depends(get_db)):
         phone=body.phone_number,
         is_active=True,
         is_verified=False,
-        role="user",
+        role=body.role,
     )
     db.add(user)
     await db.commit()

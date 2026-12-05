@@ -5,14 +5,18 @@ export { ApiError };
 const GENERIC_LOGIN_ERROR = "Email or password is incorrect.";
 
 export function signUp(input) {
+  const payload = {
+    email: input.email.trim().toLowerCase(),
+    password: input.password,
+    full_name: input.fullName.trim(),
+    phone_number: input.phoneNumber,
+  };
+  if (input.role) {
+    payload.role = input.role;
+  }
   return api("/auth/signup", {
     method: "POST",
-    body: JSON.stringify({
-      email: input.email.trim().toLowerCase(),
-      password: input.password,
-      full_name: input.fullName.trim(),
-      phone_number: input.phoneNumber,
-    }),
+    body: JSON.stringify(payload),
   });
 }
 

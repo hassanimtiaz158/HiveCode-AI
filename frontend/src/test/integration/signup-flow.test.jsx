@@ -54,9 +54,23 @@ describe("signup flow", () => {
       email: "ada@example.com",
       password: PASSWORD,
       phoneNumber: "+923001234567",
+      role: "user",
     });
     expect(useAuth.getState().pendingEmail).toBe("ada@example.com");
     expect(screen.getByText("ada@example.com")).toBeTruthy();
+  });
+
+  it("allows selecting the developer role during signup", async () => {
+    signUp.mockResolvedValueOnce(undefined);
+    renderApp({ route: "/signup" });
+
+    fireEvent.click(screen.getByRole("radio", { name: /developer/i }));
+    fillValidSignup({ email: "dev@example.com" });
+    fireEvent.click(screen.getByRole("button", { name: /create account/i }));
+
+    await screen.findByRole("heading", { name: /check your inbox/i }, { timeout: 4000 });
+
+    expect(signUp.mock.calls[0][0].role).toBe("developer");
   });
 
   it("blocks submission and lists what needs fixing when the form is empty", () => {
