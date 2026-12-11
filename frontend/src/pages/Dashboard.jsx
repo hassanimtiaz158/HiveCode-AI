@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, CheckCircle2, FileCode, Layers, Loader2, LogOut, Mic, Sparkles } from "lucide-react";
+import { ArrowLeft, CheckCircle2, ExternalLink, FileCode, Layers, Loader2, LogOut, Mic, ShieldAlert, Sparkles } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { ClarifierQuestionCard } from "../components/chat/ClarifierQuestionCard";
 import { FileGenerationProgress } from "../components/chat/FileGenerationProgress";
@@ -160,6 +160,8 @@ export function Dashboard() {
         gitCommitSha: state.git_commit_sha || "main-commit",
         plan: state.plan,
         files: generatedCodeFiles,
+        sandbox: state.build_result || null,
+        quarantined: Boolean(state.quarantined),
       });
       setCompletedFileCount(state.plan?.files?.length || 6);
     } catch (err) {
@@ -248,6 +250,52 @@ export function Dashboard() {
                 Requirements version {buildResult.versionTag} confirmed. Git commit: <code className="text-emerald-300 font-mono text-xs">{buildResult.gitCommitSha}</code>.
               </p>
             </div>
+
+            {buildResult.sandbox && (
+              <div className="text-left rounded-2xl border border-white/10 bg-navy-950/70 p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-brand-cyan">
+                    E2B Sandbox Build Verification
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                    <span className={`rounded-full px-2.5 py-0.5 font-medium ${buildResult.sandbox.tsc_passed ? "bg-emerald-500/15 text-emerald-300" : "bg-rose-500/15 text-rose-300"}`}>
+                      TSC: {buildResult.sandbox.tsc_passed ? "Passed" : "Failed"}
+                    </span>
+                    <span className={`rounded-full px-2.5 py-0.5 font-medium ${buildResult.sandbox.lint_passed ? "bg-emerald-500/15 text-emerald-300" : "bg-rose-500/15 text-rose-300"}`}>
+                      Lint: {buildResult.sandbox.lint_passed ? "Passed" : "Failed"}
+                    </span>
+                    <span className={`rounded-full px-2.5 py-0.5 font-medium ${buildResult.sandbox.build_passed ? "bg-emerald-500/15 text-emerald-300" : "bg-rose-500/15 text-rose-300"}`}>
+                      Vite Build: {buildResult.sandbox.build_passed ? "Passed" : "Failed"}
+                    </span>
+                  </div>
+                </div>
+
+                {buildResult.sandbox.preview_url && (
+                  <a
+                    href={buildResult.sandbox.preview_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 px-4 py-2 text-xs font-semibold text-white transition"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    <span>Open Live Full-Stack Preview</span>
+                  </a>
+                )}
+
+                {buildResult.quarantined && (
+                  <div className="flex items-start gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200">
+                    <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" />
+                    <span>Build quarantined after retries. Check raw error log below.</span>
+                  </div>
+                )}
+
+                {buildResult.sandbox.raw_error_log && (
+                  <pre className="max-h-40 overflow-auto rounded-lg border border-white/10 bg-slate-950 p-3 text-[11px] font-mono text-rose-300">
+                    {buildResult.sandbox.raw_error_log}
+                  </pre>
+                )}
+              </div>
+            )}
 
             {buildResult.plan?.files && (
               <div className="text-left">
