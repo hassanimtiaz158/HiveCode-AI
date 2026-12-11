@@ -7,7 +7,7 @@ logger = logging.getLogger("app.core.ws_manager")
 
 class ConnectionManager:
     """Manages active WebSocket connections grouped by project_id."""
-
+    
     def __init__(self):
         # project_id -> list of active WebSocket connections
         self.active_connections: Dict[str, List[WebSocket]] = {}

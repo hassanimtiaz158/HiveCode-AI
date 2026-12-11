@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { ArrowRight, CheckCircle2, HelpCircle, Layers, Palette, Send, Sparkles } from "lucide-react";
 
 export function ClarifierQuestionCard({
@@ -10,12 +10,31 @@ export function ClarifierQuestionCard({
   isSubmitting = false,
 }) {
   const [selectedAnswers, setSelectedAnswers] = useState({});
+  const [customInputs, setCustomInputs] = useState({});
+
+  useEffect(() => {
+    setSelectedAnswers({});
+    setCustomInputs({});
+  }, [turn, questions]);
 
   const handleSelectOption = (questionId, option) => {
     setSelectedAnswers((prev) => ({
       ...prev,
       [questionId]: option,
     }));
+  };
+
+  const handleCustomInput = (questionId, value) => {
+    setCustomInputs((prev) => ({ ...prev, [questionId]: value }));
+    if (value.trim()) {
+      setSelectedAnswers((prev) => ({ ...prev, [questionId]: value.trim() }));
+    } else {
+      setSelectedAnswers((prev) => {
+        const next = { ...prev };
+        delete next[questionId];
+        return next;
+      });
+    }
   };
 
   const handleSelectAllRecommended = () => {
@@ -166,6 +185,16 @@ export function ClarifierQuestionCard({
                     </button>
                   );
                 })}
+              </div>
+
+              <div className="mt-2.5 pl-7">
+                <input
+                  type="text"
+                  value={customInputs[q.id] || ""}
+                  onChange={(e) => handleCustomInput(q.id, e.target.value)}
+                  placeholder="Or type your own custom answer..."
+                  className="w-full rounded-xl border border-white/10 bg-slate-950/60 px-3 py-2 text-xs text-slate-200 placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
+                />
               </div>
             </div>
           );

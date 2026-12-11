@@ -8,14 +8,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.llm import call_llm
 from app.db.session import AsyncSessionLocal
 from app.models.project import Decision, Project, Requirement
-import sys
-from pathlib import Path
-
-# Ensure repo root is discoverable for contracts
-_ROOT = str(Path(__file__).resolve().parents[3])
-if _ROOT not in sys.path:
-    sys.path.insert(0, _ROOT)
-
 from contracts.requirements import ColorPalette, NavItem, RequirementsContract, SiteFeature
 
 logger = logging.getLogger("app.agents.clarifier")
@@ -26,7 +18,7 @@ Your mission is to ask exactly 3 to 5 multiple-choice questions to a non-technic
 Guidelines:
 1. Every question must have an "id", a clear "question", and 3 to 5 "options".
 2. The last option in EVERY question MUST be "You Decide (Recommended)" so the user can delegate technical or stylistic choices to AI.
-3. Keep the questions practical (e.g. business type/products, visual theme/palette, key features like WhatsApp ordering or catalog, contact info).
+3. Keep the questions practical and tailored specifically to the user's business & prompt (e.g. products/services, visual theme, booking/ordering workflow, key sections).
 4. Do NOT ask more than 5 questions.
 5. You must return ONLY a valid JSON object matching this schema:
 {
@@ -35,10 +27,28 @@ Guidelines:
       "id": "business_category",
       "question": "What is the primary focus of your store?",
       "options": ["Fresh Baked Goods & Custom Cakes", "Daily Bread & Pastries", "Cafe & Dine-in Snacks", "You Decide (Recommended)"]
-    },
-    ...
+    }
   ]
 }
+"""
+
+CLARIFIER_FOLLOWUP_SYSTEM_PROMPT = """You are the Diagnostic Clarifier Agent for Voice-to-Website AI.
+You have already asked initial questions and received the user's answers.
+Evaluate the user's original prompt AND their answers so far:
+- If the user's answers give enough information (or they mostly picked "You Decide") to build a complete website specification, return:
+  {"action": "ready"}
+- If the user's answers introduce specific features, custom requests, or leave critical domain details unclear (for example: specific product/service categories, booking/delivery rules, pricing/payment preferences), ask 2 to 3 targeted follow-up questions based directly on what they answered:
+  {
+    "action": "ask_followup",
+    "questions": [
+      {
+        "id": "unique_snake_case_id",
+        "question": "Targeted follow-up question referencing their answer...",
+        "options": ["Option 1", "Option 2", "Option 3", "You Decide (Recommended)"]
+      }
+    ]
+  }
+Return ONLY valid JSON. Always include "You Decide (Recommended)" as the last option of every question.
 """
 
 REQUIREMENTS_SYNTHESIZER_SYSTEM_PROMPT = """You are the Senior Technical Architect for Voice-to-Website AI.
@@ -237,16 +247,18 @@ async def run_clarifier_turn(
     turn: int = 0,
     answers: Optional[Dict[str, Any]] = None,
     db: Optional[AsyncSession] = None,
+    allow_followup: bool = False,
 ) -> ClarifierResult:
     """
-    Orchestrates the Clarifier Agent interview turn:
-    - Turn 0 or unanswered: Generates 3-5 multiple-choice questions.
-    - If user answered (or Turn >= 2): Generates RequirementsContract, resolves 'You Decide', and saves to DB.
+    Orchestrates the Clarifier Agent interview turn (max 3 turns):
+    - Turn 0 or unanswered: Generates 3-5 tailored multiple-choice questions.
+    - Turn 1 (when allow_followup=True): Evaluates user answers and asks targeted follow-up questions if needed.
+    - Otherwise (or Turn >= 2): Synthesizes RequirementsContract, resolves 'You Decide', and saves to DB.
     """
     answers = answers or {}
-    logger.info(f"[CLARIFIER-OBSERVABILITY] 🔍 Clarifier turn {turn} for project '{project_id}' with {len(answers)} answers.")
+    logger.info(f"[CLARIFIER-OBSERVABILITY] Clarifier turn {turn} for project '{project_id}' with {len(answers)} answers.")
 
-    # If turn is 0 and no answers provided yet -> Ask questions
+    # If turn is 0 and no answers provided yet -> Ask initial tailored questions
     if turn == 0 and not answers:
         fallback_questions = get_default_clarifier_questions(user_prompt)
         try:
@@ -275,6 +287,42 @@ async def run_clarifier_turn(
             requirements=None,
             decisions_logged=0,
         )
+
+    # Adaptive Follow-up evaluation (Turn 1 -> Turn 2, max 3 turns total)
+    if allow_followup and 0 < turn < 2 and answers:
+        try:
+            eval_prompt = (
+                f"Original user request: {user_prompt}\n"
+                f"User answers so far: {answers}\n"
+                "Decide if targeted follow-up questions are needed based on their answers, or if we are ready."
+            )
+            followup_res = await call_llm(
+                system_prompt=CLARIFIER_FOLLOWUP_SYSTEM_PROMPT,
+                user_prompt=eval_prompt,
+                temperature=0.2,
+                json_mode=True,
+                fallback_data={"action": "ready"},
+            )
+            if (
+                isinstance(followup_res, dict)
+                and followup_res.get("action") == "ask_followup"
+                and followup_res.get("questions")
+            ):
+                f_questions = followup_res["questions"][:3]
+                for q in f_questions:
+                    opts = q.get("options", [])
+                    if not any("You Decide" in o for o in opts):
+                        opts.append("You Decide (Recommended)")
+                    q["options"] = opts
+                return ClarifierResult(
+                    is_complete=False,
+                    turn=turn + 1,
+                    questions=f_questions,
+                    requirements=None,
+                    decisions_logged=0,
+                )
+        except Exception as exc:
+            logger.warning(f"[CLARIFIER-OBSERVABILITY] Follow-up evaluation skipped ({exc}); proceeding to synthesis.")
 
     # User has provided answers (or reached turn limit) -> Synthesize Requirements Contract
     fallback_contract = synthesize_default_requirements(project_id, user_prompt, answers)
