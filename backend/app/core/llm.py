@@ -13,8 +13,9 @@ logger = logging.getLogger("app.core.llm")
 def get_effective_llm_config() -> Tuple[str, str, str, str]:
     """
     Determines provider, model, api_key, and base_url automatically.
-    - If key starts with 'sk-ant-' -> Anthropic (Claude 3.5 Haiku)
-    - Otherwise -> Qwen (via OpenAI-compatible OpenRouter/custom endpoint)
+    - If key starts with 'sk-ant-' -> Anthropic (Claude)
+    - If key starts with 'gsk_'    -> Groq (Qwen 3 / Llama)
+    - Otherwise                    -> OpenRouter (Qwen)
     """
     api_key = (
         settings.anthropic_api_key
@@ -23,26 +24,38 @@ def get_effective_llm_config() -> Tuple[str, str, str, str]:
         or ""
     ).strip()
 
-    # Detect provider
+    configured_model = (settings.llm_model or "").strip()
+
+    # Detect provider strictly from API key prefix
     if api_key.startswith("sk-ant-"):
         provider = "anthropic"
-        model = settings.llm_model if settings.llm_model else "claude-3-5-sonnet-20241022"
+        model = configured_model if configured_model.startswith("claude") else "claude-3-5-sonnet-20241022"
         base_url = "https://api.anthropic.com/v1"
-    elif api_key.startswith("gsk_") or settings.groq_api_key:
+    elif api_key.startswith("gsk_") or (not api_key and settings.groq_api_key):
         provider = "groq"
-        model = settings.llm_model if settings.llm_model else "llama-3.3-70b-versatile"
-        base_url = settings.llm_base_url or "https://api.groq.com/openai/v1"
+        if not api_key:
+            api_key = settings.groq_api_key.strip()
+        # Ensure Groq keys always hit Groq endpoint (never OpenRouter default)
+        if settings.llm_base_url and "groq.com" in settings.llm_base_url:
+            base_url = settings.llm_base_url
+        else:
+            base_url = "https://api.groq.com/openai/v1"
+        # Map OpenRouter-style slugs to live Groq Qwen model
+        if not configured_model or ":free" in configured_model or "qwen-2.5-coder" in configured_model:
+            model = "qwen/qwen3.8-27b"
+        else:
+            model = configured_model
     else:
         provider = "qwen"
-        model = settings.llm_model if settings.llm_model else "qwen/qwen-2.5-coder-32b-instruct:free"
+        model = configured_model if configured_model else "qwen/qwen-2.5-coder-32b-instruct:free"
         base_url = settings.llm_base_url or "https://openrouter.ai/api/v1"
 
     return provider, model, api_key, base_url
 
 
 def clean_json_text(text: str) -> str:
-    """Strip markdown code fence wrappers from LLM output."""
-    text = text.strip()
+    """Strip reasoning tags and markdown code fence wrappers from LLM output."""
+    text = re.sub(r"<think>[\s\S]*?</think>", "", text, flags=re.IGNORECASE).strip()
     if text.startswith("```json"):
         text = text[7:]
     elif text.startswith("```"):
@@ -65,10 +78,10 @@ async def call_llm(
     based solely on the API key provided.
     """
     provider, model, api_key, base_url = get_effective_llm_config()
-    logger.info(f"[LLM-OBSERVABILITY] 🤖 Invoking LLM: provider='{provider}', model='{model}'")
+    logger.info(f"[LLM-OBSERVABILITY] Invoking LLM: provider='{provider}', model='{model}'")
 
     if not api_key:
-        logger.info("[LLM-OBSERVABILITY] ℹ️ No LLM_API_KEY detected; using deterministic heuristic fallback.")
+        logger.info("[LLM-OBSERVABILITY] No LLM_API_KEY detected; using deterministic heuristic fallback.")
         return fallback_data if (json_mode and fallback_data is not None) else (json.dumps(fallback_data) if fallback_data else "OK")
 
     try:
@@ -89,7 +102,7 @@ async def call_llm(
                 raw_response_text = response.content[0].text
 
         else:
-            # Qwen via OpenAI-compatible endpoint (e.g. OpenRouter)
+            # Qwen / Llama via OpenAI-compatible endpoint (Groq or OpenRouter)
             headers = {
                 "Authorization": f"Bearer {api_key}",
                 "Content-Type": "application/json",
@@ -123,13 +136,13 @@ async def call_llm(
                 match = re.search(r"\{.*\}", cleaned, re.DOTALL)
                 if match:
                     return json.loads(match.group(0))
-                logger.warning(f"[LLM-OBSERVABILITY] ⚠️ JSON parse failed for output: {raw_response_text[:100]}... using fallback")
+                logger.warning(f"[LLM-OBSERVABILITY] JSON parse failed for output: {raw_response_text[:100]}... using fallback")
                 return fallback_data if fallback_data is not None else {"raw": raw_response_text}
 
         return raw_response_text
 
     except Exception as exc:
-        logger.warning(f"[LLM-OBSERVABILITY] ⚠️ LLM call to '{provider}' failed ({exc}); applying fallback response.")
+        logger.warning(f"[LLM-OBSERVABILITY] LLM call to '{provider}' failed ({exc}); applying fallback response.")
         if json_mode and fallback_data is not None:
             return fallback_data
         raise exc
