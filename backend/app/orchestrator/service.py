@@ -75,6 +75,7 @@ async def invoke_project_graph(
         "clarification_turn": 0,
         "clarification_questions": [],
         "clarification_answers": {},
+        "adaptive_clarification": True,
         "requirements": None,
         "requirements_confirmed": False,
         "plan": None,
@@ -99,6 +100,8 @@ async def invoke_project_graph(
             result["interrupt"] = int_val
             if "questions" in int_val:
                 result["clarification_questions"] = int_val["questions"]
+            if "turn" in int_val:
+                result["clarification_turn"] = int_val["turn"]
     return result
 
 
@@ -118,6 +121,8 @@ async def resume_project_graph(
             result["interrupt"] = int_val
             if "questions" in int_val:
                 result["clarification_questions"] = int_val["questions"]
+            if "turn" in int_val:
+                result["clarification_turn"] = int_val["turn"]
     return result
 
 
