@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Optional
+from typing import Literal, Optional
 import uuid
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
@@ -10,6 +10,7 @@ class SignupRequest(BaseModel):
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
     phone_number: Optional[str] = None
+    role: Literal["user", "developer"] = "user"
 
 
 class LoginRequest(BaseModel):

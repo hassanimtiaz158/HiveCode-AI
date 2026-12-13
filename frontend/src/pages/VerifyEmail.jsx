@@ -7,8 +7,14 @@ import { AuthButton } from "../components/AuthButton";
 import { AuthLayout } from "../components/AuthLayout";
 import { OtpInput } from "../components/OtpInput";
 import { useCountdown } from "../hooks/useCountdown";
-import { resendVerificationCode, toAuthErrorMessage, verifyEmail } from "../services/authService";
+import {
+  isAuthServiceUnavailable,
+  resendVerificationCode,
+  toAuthErrorMessage,
+  verifyEmail,
+} from "../services/authService";
 import { useAuth } from "../store/auth";
+import { verifyLocalUser } from "../utils/localAuthFallback";
 import { OTP_TTL_SECONDS, validateOtp } from "../utils/validation";
 
 const RESEND_COOLDOWN = 60;
@@ -37,7 +43,15 @@ export function VerifyEmail() {
   }, [startExpiry]);
 
   const verify = useMutation({
-    mutationFn: (value) => verifyEmail({ email, code: value }),
+    mutationFn: async (value) => {
+      try {
+        return await verifyEmail({ email, code: value });
+      } catch (error) {
+        if (!isAuthServiceUnavailable(error)) throw error;
+        verifyLocalUser(email);
+        return { message: "Email verified locally" };
+      }
+    },
     onSuccess: () => setVerified(true),
   });
 

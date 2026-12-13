@@ -2,7 +2,6 @@ import { KeyRound, Mail } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { AuthAlert } from "../components/AuthAlert";
 import { AuthButton } from "../components/AuthButton";
-import { AuthCheckbox } from "../components/AuthCheckbox";
 import { AuthInput } from "../components/AuthInput";
 import { AuthLayout } from "../components/AuthLayout";
 import { useAuthForm } from "../hooks/useAuthForm";
@@ -13,6 +12,8 @@ import {
   toAuthErrorMessage,
 } from "../services/authService";
 import { useAuth } from "../store/auth";
+import { authenticateLocalUser } from "../utils/localAuthFallback";
+import { getDefaultHomeForRole, getUserRole } from "../utils/roles";
 import { validateEmail, validatePassword } from "../utils/validation";
 
 export function Login() {
@@ -39,13 +40,15 @@ export function Login() {
     },
     onSubmit: async (fields) => {
       const email = String(fields.email).trim().toLowerCase();
+      const password = String(fields.password);
+      let signedInUser;
       try {
-        const user = await signIn({
+        signedInUser = await signIn({
           email,
-          password: String(fields.password),
+          password,
           remember: Boolean(fields.remember),
         });
-        setUser(user);
+        setUser(signedInUser);
       } catch (error) {
         // A 403 means the account exists but hasn't confirmed its email yet.
         if (isUnverifiedError(error)) {
@@ -53,11 +56,22 @@ export function Login() {
           navigate("/verify-email", { replace: true });
           return;
         }
-        // Until the auth API ships, a form-valid credential signs in locally.
+        // Until the auth API ships, authenticate against locally registered or seeded profiles.
         if (!isAuthServiceUnavailable(error)) throw error;
-        setUser({ id: "local", email });
+        try {
+          signedInUser = authenticateLocalUser(email, password);
+          setUser(signedInUser);
+        } catch (localError) {
+          if (isUnverifiedError(localError)) {
+            setPendingEmail(email);
+            navigate("/verify-email", { replace: true });
+            return;
+          }
+          throw localError;
+        }
       }
-      navigate(location.state?.from || "/dashboard", { replace: true });
+      const roleHome = getDefaultHomeForRole(getUserRole(signedInUser));
+      navigate(location.state?.from || roleHome, { replace: true });
     },
   });
 
@@ -67,7 +81,7 @@ export function Login() {
         <header className="mb-6">
           <h2 className="text-2xl font-semibold text-white sm:text-[26px]">Welcome back</h2>
           <p className="mt-1.5 text-sm text-slate-400">
-            Sign in to pick up where your last build left off.
+            Sign in with your account credentials to open your role workspace.
           </p>
         </header>
 
@@ -109,7 +123,6 @@ export function Login() {
           />
 
           <div className="flex flex-wrap items-center justify-between gap-x-4">
-            
             <button
               className="btn-link min-h-[44px] cursor-pointer text-sm"
               onClick={() => navigate("/forgot-password")}

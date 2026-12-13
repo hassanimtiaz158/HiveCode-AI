@@ -1,4 +1,4 @@
-import { CheckCircle2, Lock, Mail, Sparkles, User } from "lucide-react";
+import { Briefcase, CheckCircle2, Lock, Mail, Sparkles, User } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { AuthAlert } from "../components/AuthAlert";
 import { AuthButton } from "../components/AuthButton";
@@ -8,8 +8,15 @@ import { AuthLayout } from "../components/AuthLayout";
 import { PasswordStrength } from "../components/PasswordStrength";
 import { PhoneInput } from "../components/PhoneInput";
 import { useAuthForm } from "../hooks/useAuthForm";
-import { isAccountExistsError, signUp, toAuthErrorMessage } from "../services/authService";
+import {
+  isAccountExistsError,
+  isAuthServiceUnavailable,
+  signUp,
+  toAuthErrorMessage,
+} from "../services/authService";
 import { useAuth } from "../store/auth";
+import { registerLocalUser } from "../utils/localAuthFallback";
+import { generateStrongPassword } from "../utils/password";
 import {
   toE164,
   validateCheckbox,
@@ -19,7 +26,21 @@ import {
   validatePhone,
   validateRequiredName,
 } from "../utils/validation";
-import { generateStrongPassword } from "../utils/password";
+
+const ACCOUNT_ROLES = [
+  {
+    id: "user",
+    title: "Website Owner",
+    description: "Build sites by voice, manage subscriptions & request deployment.",
+    icon: User,
+  },
+  {
+    id: "developer",
+    title: "Developer",
+    description: "Accept deployment tickets, quote builds & earn payouts.",
+    icon: Briefcase,
+  },
+];
 
 export function Signup() {
   const navigate = useNavigate();
@@ -37,6 +58,7 @@ export function Signup() {
     serverError,
   } = useAuthForm({
     initialValues: {
+      role: "user",
       fullName: "",
       email: "",
       phoneDialCode: "+92",
@@ -56,12 +78,15 @@ export function Signup() {
     },
     onSubmit: async (fields) => {
       const email = String(fields.email).trim().toLowerCase();
+      const role = fields.role === "developer" ? "developer" : "user";
+      const phoneNumber = toE164(String(fields.phoneDialCode), String(fields.phoneNumber));
       try {
         await signUp({
           fullName: String(fields.fullName),
           email,
           password: String(fields.password),
-          phoneNumber: toE164(String(fields.phoneDialCode), String(fields.phoneNumber)),
+          phoneNumber,
+          role,
         });
         setPendingEmail(email);
         navigate("/verify-email", { replace: true });
@@ -75,6 +100,32 @@ export function Signup() {
             },
           });
           return;
+        }
+        if (isAuthServiceUnavailable(error)) {
+          try {
+            registerLocalUser({
+              fullName: String(fields.fullName),
+              email,
+              password: String(fields.password),
+              phoneNumber,
+              role,
+            });
+            setPendingEmail(email);
+            navigate("/verify-email", { replace: true });
+            return;
+          } catch (localError) {
+            if (isAccountExistsError(localError)) {
+              navigate("/login", {
+                replace: true,
+                state: {
+                  email,
+                  infoMessage: "An account with this email already exists. Please sign in.",
+                },
+              });
+              return;
+            }
+            throw localError;
+          }
         }
         throw error;
       }
@@ -96,7 +147,7 @@ export function Signup() {
             Create your account
           </h2>
           <p className="mt-1.5 text-sm text-slate-400">
-            One account for the builder, the previews and your version history.
+            Choose your account role to access your dedicated workspace.
           </p>
         </header>
 
@@ -108,6 +159,44 @@ export function Signup() {
               variant="error"
             />
           ) : null}
+
+          <fieldset>
+            <legend className="auth-label">Account role</legend>
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              {ACCOUNT_ROLES.map((item) => {
+                const Icon = item.icon;
+                const selected = (values.role || "user") === item.id;
+                return (
+                  <label
+                    className={`flex cursor-pointer items-start gap-2.5 rounded-xl border p-3 transition ${
+                      selected
+                        ? "border-brand-indigo bg-brand-indigo/15 text-white shadow-sm"
+                        : "border-white/10 bg-navy-800/50 text-slate-300 hover:border-white/20"
+                    }`}
+                    key={item.id}
+                  >
+                    <input
+                      checked={selected}
+                      className="sr-only"
+                      name="role"
+                      onChange={() => setValue("role", item.id)}
+                      type="radio"
+                      value={item.id}
+                    />
+                    <Icon className="mt-0.5 h-4 w-4 shrink-0 text-brand-cyan" />
+                    <span className="min-w-0">
+                      <span className="block text-sm font-semibold leading-tight">
+                        {item.title}
+                      </span>
+                      <span className="mt-0.5 block text-[11px] leading-snug text-slate-400">
+                        {item.description}
+                      </span>
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          </fieldset>
 
           <AuthInput
             autoComplete="name"
