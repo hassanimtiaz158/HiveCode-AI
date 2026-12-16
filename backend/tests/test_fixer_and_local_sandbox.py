@@ -1,9 +1,11 @@
+import shutil
+import sys
 import uuid
 from pathlib import Path
 import pytest
 
 from app.agents.fixer import fix_failing_files
-from app.sandbox.runner import LocalSandboxRunner
+from app.sandbox.runner import PREVIEWS_ROOT, LocalSandboxRunner
 
 
 @pytest.mark.anyio
@@ -55,22 +57,34 @@ async def test_phase12_fixer_resolves_component_ts2305_default_vs_named():
 async def test_local_sandbox_builds_runs_playwright_and_captures_preview():
     pid = f"test_{uuid.uuid4().hex[:8]}"
     runner = LocalSandboxRunner(project_id=pid, version_tag="v1")
-    result = await runner.execute_build(
-        {
-            "data/site.json": '{"businessName": "Test Bakery", "tagline": "Fresh Bread"}',
-            "src/App.tsx": (
-                'import site from "../data/site.json";\n'
-                "export default function App() {\n"
-                '  return <main className="p-8"><h1>{site.businessName}</h1><p>{site.tagline}</p></main>;\n'
-                "}\n"
-            ),
-        }
-    )
-    assert result.success is True, f"Sandbox failed: {result.raw_error_log}"
-    assert result.tsc_passed is True
-    assert result.lint_passed is True
-    assert result.build_passed is True
-    assert result.playwright_passed is True
-    assert result.preview_url == f"/previews/{pid}/v1/"
-    assert result.screenshot_s3_key is not None
-    assert Path(result.screenshot_s3_key).exists()
+    try:
+        result = await runner.execute_build(
+            {
+                "data/site.json": '{"businessName": "Test Bakery", "tagline": "Fresh Bread"}',
+                "src/App.tsx": (
+                    'import site from "../data/site.json";\n'
+                    "export default function App() {\n"
+                    '  return <main className="p-8"><h1>{site.businessName}</h1><p>{site.tagline}</p></main>;\n'
+                    "}\n"
+                ),
+            }
+        )
+        assert result.success is True, f"Sandbox failed: {result.raw_error_log}"
+        assert result.tsc_passed is True
+        assert result.lint_passed is True
+        assert result.build_passed is True
+        assert result.playwright_passed is True
+        assert result.preview_url == f"/previews/{pid}/v1/"
+        assert result.screenshot_s3_key is not None
+        assert Path(result.screenshot_s3_key).exists()
+    finally:
+        build_dir = PREVIEWS_ROOT / pid / "v1"
+        nm = build_dir / "node_modules"
+        if nm.exists() or nm.is_symlink():
+            if sys.platform == "win32":
+                import subprocess
+
+                subprocess.run(f'rmdir "{nm}"', shell=True, capture_output=True)
+            else:
+                nm.unlink(missing_ok=True)
+        shutil.rmtree(PREVIEWS_ROOT / pid, ignore_errors=True)
