@@ -40,6 +40,14 @@ export function signOut() {
   return api("/auth/logout", { method: "POST" });
 }
 
+export function listSessions() {
+  return api("/auth/sessions");
+}
+
+export function revokeUserSession(sessionId) {
+  return api(`/auth/sessions/${sessionId}`, { method: "DELETE" });
+}
+
 export function verifyEmail(input) {
   return api("/auth/verify-email", {
     method: "POST",

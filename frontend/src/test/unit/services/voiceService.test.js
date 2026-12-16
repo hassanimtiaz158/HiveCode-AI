@@ -1,41 +1,46 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "../../../services/api";
 import { transcribeAudio } from "../../../services/voiceService";
 
 afterEach(() => {
-  vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 describe("transcribeAudio()", () => {
-  it("returns the simulated transcript in the expected shape", async () => {
-    const result = await transcribeAudio(new Blob(["audio"], { type: "audio/webm" }));
-
-    expect(typeof result.transcript).toBe("string");
-    expect(result.transcript.length).toBeGreaterThan(0);
-    expect(result.language).toBe("en");
-    expect(result.simulated).toBe(true);
-  });
-
-  it("waits for the simulated network delay before resolving", async () => {
-    vi.useFakeTimers();
-    let settled = false;
-
-    const pending = transcribeAudio(new Blob(["audio"])).then((value) => {
-      settled = true;
-      return value;
+  it("uploads the audio blob via FormData to /api/v1/voice/transcribe", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        status: "success",
+        text: "Build a leather shop in Lahore.",
+        language_code: "eng",
+      }),
     });
 
-    await vi.advanceTimersByTimeAsync(1399);
-    expect(settled).toBe(false);
+    const result = await transcribeAudio(new Blob(["audio"], { type: "audio/webm" }), "en");
 
-    await vi.advanceTimersByTimeAsync(1);
-    await expect(pending).resolves.toMatchObject({ simulated: true });
-    expect(settled).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("/api/v1/voice/transcribe");
+    expect(init.method).toBe("POST");
+    expect(init.body).toBeInstanceOf(FormData);
+    expect(result.transcript).toBe("Build a leather shop in Lahore.");
+    expect(result.language).toBe("eng");
+    expect(result.simulated).toBe(false);
   });
 
-  it("ignores the audio payload (placeholder implementation)", async () => {
-    const first = await transcribeAudio(new Blob(["first"]));
-    const second = await transcribeAudio(new Blob(["completely different audio"]));
+  it("throws ApiError with backend detail when transcription fails", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: false,
+      status: 503,
+      statusText: "Service Unavailable",
+      json: async () => ({ detail: "ElevenLabs API key missing" }),
+    });
 
-    expect(first.transcript).toBe(second.transcript);
+    await expect(transcribeAudio(new Blob(["audio"]))).rejects.toMatchObject({
+      status: 503,
+      detail: "ElevenLabs API key missing",
+    });
+    await expect(transcribeAudio(new Blob(["audio"]))).rejects.toBeInstanceOf(ApiError);
   });
 });

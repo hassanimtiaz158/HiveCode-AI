@@ -11,8 +11,9 @@ class ProjectGraphState(TypedDict):
     project_id: str
     thread_id: str
     user_prompt: str
-    intent: Optional[Literal["QUESTION", "SMALL_EDIT", "NEW_OR_MAJOR"]]
+    intent: Optional[Literal["QUESTION", "SMALL_EDIT", "NEW_OR_MAJOR", "DEPLOY_REQUEST"]]
     router_confidence: Optional[float]
+    deploy_options: Optional[Dict[str, Any]]
     
     # Clarifier Interview Tracking (Max 3 turns)
     clarification_turn: int

@@ -6,17 +6,17 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.core.deps import get_current_user, get_or_create_active_subscription
 from app.core.rate_limit import rate_limit
 from app.core.security import (
     create_access_token,
-    decode_access_token,
     generate_refresh_token,
     hash_password,
     hash_token,
     verify_password,
 )
 from app.db.session import get_db
-from app.models.user import RefreshToken, User
+from app.models.user import DeveloperProfile, RefreshToken, User
 from app.schemas.auth import (
     ForgotPasswordRequest,
     LoginRequest,
@@ -98,7 +98,24 @@ async def signup(body: SignupRequest, db: AsyncSession = Depends(get_db)):
         role=body.role,
     )
     db.add(user)
+    await db.flush()
+
+    if body.role == "developer":
+        db.add(
+            DeveloperProfile(
+                user_id=user.id,
+                title="Full-Stack Deployment Engineer",
+                location="Remote",
+                bio="Registered deployment engineer ready to configure domains, SSL, and production hosting.",
+                skills=["Vercel", "Cloudflare Pages", "Custom DNS & SSL"],
+                avg_turnaround="4 hours",
+                typical_quote_cents=4500,
+                availability="Available Now",
+            )
+        )
+
     await db.commit()
+    await get_or_create_active_subscription(db, user.id)
 
     code = await create_otp(db, email=email, purpose="email_verification")
     await send_brevo_email(
@@ -383,37 +400,9 @@ async def refresh_session(
 
 @router.get("/me", response_model=UserOut)
 async def get_current_user_profile(
-    request: Request,
-    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
 ):
     """Fetch profile of current authenticated user."""
-    token = request.cookies.get("access_token")
-    if not token:
-        auth_header = request.headers.get("Authorization")
-        if auth_header and auth_header.startswith("Bearer "):
-            token = auth_header.split(" ")[1]
-
-    if not token:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Authentication required.",
-        )
-
-    payload = decode_access_token(token)
-    if not payload:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Session expired or invalid.",
-        )
-
-    user_id = uuid.UUID(payload["sub"])
-    user = await db.get(User, user_id)
-    if not user or not user.is_active:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="User not found or inactive.",
-        )
-
     return UserOut(
         id=str(user.id),
         email=user.email,
@@ -424,6 +413,61 @@ async def get_current_user_profile(
         is_verified=user.is_verified,
         created_at=user.created_at,
     )
+
+
+@router.get("/sessions")
+async def list_user_sessions(
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """List refresh token sessions for the currently authenticated user."""
+    raw_refresh = request.cookies.get("refresh_token")
+    current_hash = hash_token(raw_refresh) if raw_refresh else None
+
+    stmt = (
+        select(RefreshToken)
+        .where(RefreshToken.user_id == user.id)
+        .order_by(RefreshToken.created_at.desc())
+    )
+    tokens = list((await db.execute(stmt)).scalars().all())
+    return {
+        "sessions": [
+            {
+                "id": str(tok.id),
+                "family_id": tok.family_id,
+                "device": "Current Browser Session" if (current_hash and tok.token_hash == current_hash) else "Authenticated Web Session",
+                "ip_hint": "Local / HTTPS Client",
+                "created_at": tok.created_at.isoformat(),
+                "expires_at": tok.expires_at.isoformat(),
+                "revoked_at": tok.revoked_at.isoformat() if tok.revoked_at else None,
+                "current": bool(current_hash and tok.token_hash == current_hash),
+            }
+            for tok in tokens
+        ]
+    }
+
+
+@router.delete("/sessions/{session_id}")
+async def revoke_user_session(
+    session_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Revoke a specific refresh token session belonging to the current user."""
+    try:
+        sid = uuid.UUID(session_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid session id") from exc
+
+    db_token = await db.get(RefreshToken, sid)
+    if not db_token or db_token.user_id != user.id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found.")
+
+    if db_token.revoked_at is None:
+        db_token.revoked_at = datetime.now(timezone.utc)
+        await db.commit()
+    return {"status": "revoked", "id": str(db_token.id), "revoked_at": db_token.revoked_at.isoformat()}
 
 
 @router.post("/logout")

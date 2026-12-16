@@ -1,10 +1,11 @@
 import uuid
 from datetime import date, datetime
+from decimal import Decimal
 from typing import List, Optional
 
 import sqlalchemy as sa
-from sqlalchemy import CheckConstraint, Date, DateTime, ForeignKey, Integer, String, UniqueConstraint, func
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy import CheckConstraint, Date, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint, func
+from sqlalchemy.dialects.postgresql import ARRAY, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -37,6 +38,45 @@ class User(Base):
     subscriptions: Mapped[List["Subscription"]] = relationship("Subscription", back_populates="user", cascade="all, delete-orphan")
     usage_counters: Mapped[List["UsageCounter"]] = relationship("UsageCounter", back_populates="user", cascade="all, delete-orphan")
     refresh_tokens: Mapped[List["RefreshToken"]] = relationship("RefreshToken", back_populates="user", cascade="all, delete-orphan")
+    developer_profile: Mapped[Optional["DeveloperProfile"]] = relationship("DeveloperProfile", back_populates="user", uselist=False, cascade="all, delete-orphan")
+
+
+class DeveloperProfile(Base):
+    __tablename__ = "developer_profiles"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    title: Mapped[str] = mapped_column(
+        String(200), nullable=False, default="Deployment & Cloud Engineer", server_default="Deployment & Cloud Engineer"
+    )
+    location: Mapped[str] = mapped_column(
+        String(150), nullable=False, default="Remote", server_default="Remote"
+    )
+    bio: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+    skills: Mapped[List[str]] = mapped_column(
+        ARRAY(String), nullable=False, default=list, server_default="{}"
+    )
+    avg_turnaround: Mapped[str] = mapped_column(
+        String(50), nullable=False, default="4 hours", server_default="4 hours"
+    )
+    typical_quote_cents: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=4500, server_default="4500"
+    )
+    availability: Mapped[str] = mapped_column(
+        String(50), nullable=False, default="Available Now", server_default="Available Now"
+    )
+    rating: Mapped[Decimal] = mapped_column(
+        Numeric(3, 2), nullable=False, default=Decimal("5.00"), server_default="5.00"
+    )
+    completed_deployments: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
+    )
+
+    user: Mapped["User"] = relationship("User", back_populates="developer_profile")
 
 
 class Plan(Base):

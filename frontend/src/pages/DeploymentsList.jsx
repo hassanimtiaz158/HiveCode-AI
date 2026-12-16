@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowRight, ExternalLink, MessageSquare, Rocket } from "lucide-react";
 import { Link } from "react-router-dom";
 import { AppLayout } from "../components/site/AppLayout";
@@ -22,26 +22,15 @@ export function DeploymentsList() {
   const role = getUserRole(user);
 
   const deploymentRequests = useWorkspace((state) => state.deploymentRequests);
-  const users = useWorkspace((state) => state.users);
+  const loadDeployments = useWorkspace((state) => state.loadDeployments);
+  const loading = useWorkspace((state) => state.loading.deployments);
   const [statusFilter, setStatusFilter] = useState("all");
 
-  const scopedRequests =
-    role === "developer"
-      ? deploymentRequests.filter((r) => {
-          if (!r.assigned_developer_id) return false;
-          const matchingDev = users.find((u) => u.id === r.assigned_developer_id);
-          // Match by id or email if signed into a seeded developer account; otherwise show assigned tickets
-          if (user?.id && users.some((u) => u.id === user.id && u.role === "developer")) {
-            return r.assigned_developer_id === user.id;
-          }
-          if (user?.email && matchingDev) {
-            return matchingDev.email.toLowerCase() === user.email.toLowerCase();
-          }
-          return true;
-        })
-      : deploymentRequests;
+  useEffect(() => {
+    loadDeployments().catch(() => {});
+  }, [loadDeployments]);
 
-  const filtered = scopedRequests.filter(
+  const filtered = deploymentRequests.filter(
     (r) => statusFilter === "all" || r.status === statusFilter,
   );
 
@@ -63,7 +52,7 @@ export function DeploymentsList() {
       }
       subtitle={
         role === "developer"
-          ? "Review your assigned deployment tickets, inspect code, submit quotes, and share live URLs."
+          ? "Review your assigned deployment tickets, inspect the client's project workflow, submit quotes, and share live URLs."
           : "Track deployment tickets from assignment through quote approval, escrow holding, and live launch."
       }
       title={title}
@@ -85,14 +74,18 @@ export function DeploymentsList() {
         ))}
       </div>
 
-      {filtered.length === 0 ? (
+      {loading && deploymentRequests.length === 0 ? (
+        <div className="rounded-3xl border border-white/10 bg-navy-900/50 p-10 text-center text-sm text-slate-400">
+          Loading deployment tickets from backend...
+        </div>
+      ) : filtered.length === 0 ? (
         <div className="rounded-3xl border border-white/10 bg-navy-900/50 p-10 text-center text-sm text-slate-400">
           No deployment tickets match this filter.
         </div>
       ) : (
         <div className="space-y-4">
           {filtered.map((req) => {
-            const dev = users.find((u) => u.id === req.assigned_developer_id);
+            const dev = req.assigned_developer;
             const latestQuote = req.quotes?.at(-1);
 
             return (
@@ -102,7 +95,7 @@ export function DeploymentsList() {
               >
                 <div className="space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2.5">
-                    <span className="font-mono text-xs text-slate-400">{req.id}</span>
+                    <span className="font-mono text-xs text-slate-400">{req.id.slice(0, 8)}</span>
                     <StatusBadge status={req.status} />
                     <span className="rounded bg-white/5 px-2 py-0.5 font-mono text-xs text-brand-cyan">
                       v{req.version_n}

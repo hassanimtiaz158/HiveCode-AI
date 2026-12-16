@@ -1,8 +1,28 @@
-const MOCK_TRANSCRIPT =
-  "I run a leather goods shop in Lahore. I want a clean website with my products, prices, and a WhatsApp order button. Please use dark blue and gold colours.";
+import { ApiError } from "./api";
 
-// Placeholder until the Whisper transcription endpoint ships.
-export async function transcribeAudio(_audioBlob) {
-  await new Promise((resolve) => setTimeout(resolve, 1400));
-  return { transcript: MOCK_TRANSCRIPT, language: "en", simulated: true };
+export async function transcribeAudio(audioBlob, languageHint = null) {
+  const formData = new FormData();
+  formData.append("audio_file", audioBlob, "recording.webm");
+  if (languageHint) {
+    formData.append("language_hint", languageHint);
+  }
+
+  const res = await fetch("/api/v1/voice/transcribe", {
+    method: "POST",
+    credentials: "include",
+    body: formData,
+  });
+
+  if (!res.ok) {
+    const body = await res.json().catch(() => undefined);
+    throw new ApiError(res.status, body?.detail || res.statusText || "Transcription failed");
+  }
+
+  const data = await res.json();
+  return {
+    transcript: data.text || "",
+    language: data.language_code || "en",
+    simulated: false,
+    raw: data,
+  };
 }

@@ -139,7 +139,7 @@ async def call_llm(
                 logger.warning(f"[LLM-OBSERVABILITY] JSON parse failed for output: {raw_response_text[:100]}... using fallback")
                 return fallback_data if fallback_data is not None else {"raw": raw_response_text}
 
-        return raw_response_text
+        return re.sub(r"<think>[\s\S]*?</think>", "", raw_response_text, flags=re.IGNORECASE).strip()
 
     except Exception as exc:
         logger.warning(f"[LLM-OBSERVABILITY] LLM call to '{provider}' failed ({exc}); applying fallback response.")

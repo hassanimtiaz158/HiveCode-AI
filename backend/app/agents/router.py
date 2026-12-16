@@ -35,9 +35,17 @@ Your job is to classify the user's spoken or typed input into exactly one of thr
    - "Mujhe Lahore mein bakery ke liye website chahiye"
    - "Create a personal portfolio for a software engineer"
 
+4. "DEPLOY_REQUEST":
+   The user explicitly asks to deploy, publish, go live, or send the current project to a human developer for deployment.
+   Examples:
+   - "Deploy this website now"
+   - "Request deployment to a developer"
+   - "Send my site to a developer to go live"
+   - "Publish this project on my custom domain"
+
 You must reply with ONLY a valid JSON object matching this schema:
 {
-  "intent": "QUESTION" | "SMALL_EDIT" | "NEW_OR_MAJOR",
+  "intent": "QUESTION" | "SMALL_EDIT" | "NEW_OR_MAJOR" | "DEPLOY_REQUEST",
   "confidence": 0.95,
   "rationale": "One brief sentence explaining why this intent was chosen."
 }
@@ -45,7 +53,7 @@ You must reply with ONLY a valid JSON object matching this schema:
 
 
 class RouterResult(BaseModel):
-    intent: Literal["QUESTION", "SMALL_EDIT", "NEW_OR_MAJOR"]
+    intent: Literal["QUESTION", "SMALL_EDIT", "NEW_OR_MAJOR", "DEPLOY_REQUEST"]
     confidence: float = Field(ge=0.0, le=1.0, default=0.9)
     rationale: str = Field(default="")
 
@@ -66,6 +74,20 @@ def heuristic_route(prompt: str) -> RouterResult:
             intent="QUESTION",
             confidence=0.92,
             rationale="Prompt asks an informational question without specifying a new site build or edit.",
+        )
+
+    # Deployment request patterns
+    deploy_triggers = [
+        "deploy", "deployment", "publish", "go live", "send to developer", "assign developer",
+        "live kardo", "deploy kardo", "developer ko bhejo",
+    ]
+    if any(kw in p for kw in deploy_triggers) and not any(
+        kw in p for kw in ["build", "create a", "new website", "from scratch"]
+    ):
+        return RouterResult(
+            intent="DEPLOY_REQUEST",
+            confidence=0.94,
+            rationale="Prompt requests sending the project to a developer for live deployment.",
         )
 
     # Small edit patterns (English & Roman Urdu)
@@ -114,7 +136,7 @@ async def route_intent(prompt: str, context: Optional[List[Dict[str, str]]] = No
 
         if isinstance(data, dict) and "intent" in data:
             raw_intent = str(data["intent"]).upper().strip()
-            if raw_intent in ("QUESTION", "SMALL_EDIT", "NEW_OR_MAJOR"):
+            if raw_intent in ("QUESTION", "SMALL_EDIT", "NEW_OR_MAJOR", "DEPLOY_REQUEST"):
                 conf = float(data.get("confidence", 0.95))
                 conf = max(0.0, min(1.0, conf))
                 return RouterResult(

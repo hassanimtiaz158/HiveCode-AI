@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { fetchCurrentUser, signOut } from "../services/authService";
+import { useWorkspace } from "./workspace";
 
 export const useAuth = create((set) => ({
   // Public profile only. Tokens stay in HttpOnly cookies and never reach JS.
@@ -9,7 +10,10 @@ export const useAuth = create((set) => ({
   pendingEmail: null,
   setUser: (user) => set({ user, status: "authenticated" }),
   setPendingEmail: (email) => set({ pendingEmail: email }),
-  clear: () => set({ user: null, status: "anonymous", pendingEmail: null }),
+  clear: () => {
+    useWorkspace.getState().resetWorkspace();
+    set({ user: null, status: "anonymous", pendingEmail: null });
+  },
   logout: async () => {
     try {
       // The backend revokes the refresh token and clears the auth cookies.
@@ -17,6 +21,7 @@ export const useAuth = create((set) => ({
     } catch {
       // Still end the local session if the server is unreachable.
     } finally {
+      useWorkspace.getState().resetWorkspace();
       set({ user: null, status: "anonymous", pendingEmail: null });
     }
   },

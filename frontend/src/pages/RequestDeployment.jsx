@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowLeft, Globe, Rocket, Shield, UserCheck } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { AppLayout } from "../components/site/AppLayout";
@@ -10,25 +10,41 @@ export function RequestDeployment() {
   const navigate = useNavigate();
 
   const projects = useWorkspace((state) => state.projects);
-  const users = useWorkspace((state) => state.users);
+  const developers = useWorkspace((state) => state.developers);
+  const loadProjects = useWorkspace((state) => state.loadProjects);
+  const loadDevelopers = useWorkspace((state) => state.loadDevelopers);
   const createDeploymentRequest = useWorkspace((state) => state.createDeploymentRequest);
 
-  const developers = users.filter((u) => u.role === "developer");
-
-  const initialProjectId = searchParams.get("projectId") || projects[0]?.id || "";
-  const initialProject = projects.find((p) => p.id === initialProjectId) || projects[0];
-  const initialVersionParam = Number(searchParams.get("version"));
-  const initialVerifiedVersion =
-    initialProject?.versions.find((v) => v.n === initialVersionParam) ||
-    initialProject?.versions.find((v) => v.status === "verified") ||
-    initialProject?.versions.at(-1);
-
-  const [projectId, setProjectId] = useState(initialProject?.id || "");
-  const [versionId, setVersionId] = useState(initialVerifiedVersion?.id || "");
+  const [projectId, setProjectId] = useState(searchParams.get("projectId") || "");
+  const [versionId, setVersionId] = useState("");
   const [developerId, setDeveloperId] = useState(searchParams.get("developerId") || "");
   const [targetDomain, setTargetDomain] = useState("mybusiness.pk");
   const [hostingProvider, setHostingProvider] = useState("Vercel");
   const [notes, setNotes] = useState("");
+  const [submitError, setSubmitError] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    loadProjects().catch(() => {});
+    loadDevelopers().catch(() => {});
+  }, [loadProjects, loadDevelopers]);
+
+  useEffect(() => {
+    if (projects.length === 0) return;
+    const requestedPid = searchParams.get("projectId");
+    const chosen = projects.find((p) => p.id === (projectId || requestedPid)) || projects[0];
+    if (chosen && chosen.id !== projectId) {
+      setProjectId(chosen.id);
+    }
+    const requestedVerN = Number(searchParams.get("version"));
+    const ver =
+      chosen?.versions?.find((v) => v.n === requestedVerN) ||
+      chosen?.versions?.find((v) => v.status === "verified") ||
+      chosen?.versions?.at(-1);
+    if (ver && (!versionId || !chosen?.versions?.some((v) => v.id === versionId))) {
+      setVersionId(ver.id);
+    }
+  }, [projects, projectId, versionId, searchParams]);
 
   const activeProject = projects.find((p) => p.id === projectId) || projects[0];
   const verifiedVersions = (activeProject?.versions || []).filter(
@@ -40,21 +56,30 @@ export function RequestDeployment() {
     setProjectId(nextId);
     const nextProj = projects.find((p) => p.id === nextId);
     const nextVer =
-      nextProj?.versions.find((v) => v.status === "verified") || nextProj?.versions.at(-1);
+      nextProj?.versions?.find((v) => v.status === "verified") || nextProj?.versions?.at(-1);
     setVersionId(nextVer?.id || "");
   }
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
-    const created = createDeploymentRequest({
-      projectId,
-      versionId,
-      developerId: developerId || null,
-      targetDomain,
-      hostingProvider,
-      notes,
-    });
-    navigate(`/deployments/${created.id}`);
+    if (!projectId || isSubmitting) return;
+    setSubmitError("");
+    setIsSubmitting(true);
+    try {
+      const created = await createDeploymentRequest({
+        projectId,
+        versionId: versionId || null,
+        developerId: developerId || null,
+        targetDomain,
+        hostingProvider,
+        notes,
+      });
+      navigate(`/deployments/${created.id}`);
+    } catch (err) {
+      setSubmitError(err?.detail || err?.message || "Failed to create deployment request.");
+    } finally {
+      setIsSubmitting(false);
+    }
   }
 
   return (
@@ -67,7 +92,7 @@ export function RequestDeployment() {
           <ArrowLeft className="h-4 w-4" /> View All Deployments
         </Link>
       }
-      subtitle="Create a Human-in-the-Loop deployment ticket for a verified version, assign or request a developer, and open an escrow workroom."
+      subtitle="Create a Human-in-the-Loop deployment ticket for a verified version, assign or request a real registered developer, and open an escrow workroom."
       title="Request Live Deployment"
     >
       <div className="grid gap-6 lg:grid-cols-5">
@@ -75,6 +100,12 @@ export function RequestDeployment() {
           className="space-y-5 rounded-3xl border border-white/10 bg-navy-900/75 p-6 shadow-card lg:col-span-3"
           onSubmit={handleSubmit}
         >
+          {submitError && (
+            <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200">
+              {submitError}
+            </div>
+          )}
+
           <div>
             <label className="auth-label" htmlFor="deploy-project">
               1. Select Project
@@ -83,13 +114,18 @@ export function RequestDeployment() {
               className="auth-field"
               id="deploy-project"
               onChange={(e) => handleProjectChange(e.target.value)}
+              required
               value={projectId}
             >
-              {projects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name} ({p.github_repo})
-                </option>
-              ))}
+              {projects.length === 0 ? (
+                <option value="">No projects found — generate one in AI Studio first</option>
+              ) : (
+                projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} ({p.github_repo})
+                  </option>
+                ))
+              )}
             </select>
           </div>
 
@@ -101,21 +137,26 @@ export function RequestDeployment() {
               className="auth-field font-mono"
               id="deploy-version"
               onChange={(e) => setVersionId(e.target.value)}
+              required
               value={versionId}
             >
-              {(verifiedVersions.length > 0 ? verifiedVersions : activeProject?.versions || []).map(
-                (v) => (
-                  <option key={v.id} value={v.id}>
-                    v{v.n} — {v.commit_sha.slice(0, 8)} ({v.status})
-                  </option>
-                ),
+              {(verifiedVersions.length > 0 ? verifiedVersions : activeProject?.versions || []).length === 0 ? (
+                <option value="">No generated versions yet — run AI Studio build first</option>
+              ) : (
+                (verifiedVersions.length > 0 ? verifiedVersions : activeProject?.versions || []).map(
+                  (v) => (
+                    <option key={v.id} value={v.id}>
+                      v{v.n} — {v.commit_sha.slice(0, 8)} ({v.status})
+                    </option>
+                  ),
+                )
               )}
             </select>
           </div>
 
           <div>
             <label className="auth-label" htmlFor="deploy-developer">
-              3. Preferred Deployment Engineer
+              3. Preferred Deployment Engineer (Registered Developers)
             </label>
             <select
               className="auth-field"
@@ -123,7 +164,7 @@ export function RequestDeployment() {
               onChange={(e) => setDeveloperId(e.target.value)}
               value={developerId}
             >
-              <option value="">Auto-assign by Platform Admin (pending_assignment)</option>
+              <option value="">Assign later in Workroom or Admin Queue (pending_assignment)</option>
               {developers.map((dev) => (
                 <option key={dev.id} value={dev.id}>
                   {dev.full_name} — {dev.developer_profile?.title} (Avg{" "}
@@ -131,6 +172,11 @@ export function RequestDeployment() {
                 </option>
               ))}
             </select>
+            {!developerId && developers.length > 0 && (
+              <p className="mt-1.5 text-xs text-amber-300">
+                Select a developer above now to notify them immediately, or assign one directly inside the Workroom after creating the ticket.
+              </p>
+            )}
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
@@ -179,8 +225,9 @@ export function RequestDeployment() {
             />
           </div>
 
-          <button className="btn-primary" type="submit">
-            <Rocket className="h-4 w-4" /> Submit Deployment Request & Open Workroom
+          <button className="btn-primary" disabled={isSubmitting || !projectId || !versionId} type="submit">
+            <Rocket className="h-4 w-4" />
+            {isSubmitting ? "Submitting..." : "Submit Deployment Request & Open Workroom"}
           </button>
         </form>
 
@@ -191,14 +238,15 @@ export function RequestDeployment() {
             <li className="rounded-xl border border-white/10 bg-white/[0.02] p-3">
               <p className="font-semibold text-white">1. Ticket & Scoped GitHub Access</p>
               <p className="mt-1 text-slate-400">
-                Assigned engineer receives a temporary 4-hour read-only GitHub token to inspect{" "}
-                <span className="font-mono text-brand-cyan">{activeProject?.github_repo}</span>.
+                Assigned engineer receives access to inspect{" "}
+                <span className="font-mono text-brand-cyan">{activeProject?.github_repo || "your repository"}</span>{" "}
+                and your project workflow.
               </p>
             </li>
             <li className="rounded-xl border border-white/10 bg-white/[0.02] p-3">
               <p className="font-semibold text-white">2. Fixed Quote in Workroom</p>
               <p className="mt-1 text-slate-400">
-                Discuss DNS/domain details in a private workroom and review the engineer's quote.
+                Discuss DNS/domain details in a live workroom chat and review the engineer's quote.
               </p>
             </li>
             <li className="rounded-xl border border-white/10 bg-white/[0.02] p-3">

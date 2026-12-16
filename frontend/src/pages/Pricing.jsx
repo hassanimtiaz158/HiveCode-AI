@@ -1,14 +1,17 @@
+import { useEffect } from "react";
 import { ArrowRight, Check, Sparkles } from "lucide-react";
 import { Link } from "react-router-dom";
 import { PublicLayout } from "../components/site/PublicLayout";
+import { formatCents } from "../components/ui/StatusBadge";
+import { useWorkspace } from "../store/workspace";
 
-const TIERS = [
+const DEFAULT_TIERS = [
   {
-    name: "Starter",
-    badge: "Free while in beta",
-    price: "$0",
-    cadence: "to get started",
-    description: "Everything you need to turn your first idea into a verified preview.",
+    id: "free_tier",
+    name: "Free Starter",
+    badge: "Free Forever",
+    price_cents: 0,
+    tagline: "Everything you need to turn your first idea into a verified preview.",
     features: [
       "Up to 2 active website projects",
       "100,000 AI tokens / month",
@@ -16,17 +19,13 @@ const TIERS = [
       "Version history and rollback",
       "File explorer & live preview",
     ],
-    cta: "Create your free account",
-    to: "/signup",
-    footnote: "No credit card required.",
-    featured: true,
   },
   {
+    id: "pro_tier",
     name: "Pro Merchant",
     badge: "Most Popular",
-    price: "$29",
-    cadence: "per month",
-    description: "Expanded build capacity for growing businesses and regular site updates.",
+    price_cents: 2900,
+    tagline: "Expanded build capacity for growing businesses and regular site updates.",
     features: [
       "Up to 10 active website projects",
       "1,000,000 AI tokens / month",
@@ -34,17 +33,13 @@ const TIERS = [
       "Priority GitHub MCP sync",
       "Human Developer deployment marketplace",
     ],
-    cta: "Get started with Pro",
-    to: "/signup",
-    footnote: "Select plan & pay after sign in.",
-    featured: false,
   },
   {
+    id: "agency_tier",
     name: "Agency Scale",
-    badge: "Teams",
-    price: "$79",
-    cadence: "per month",
-    description: "High-volume generation pipelines, audit logs, and dedicated launch rooms.",
+    badge: "Scale",
+    price_cents: 7900,
+    tagline: "High-volume generation pipelines, audit logs, and dedicated launch rooms.",
     features: [
       "Up to 50 active website projects",
       "5,000,000 AI tokens / month",
@@ -52,14 +47,33 @@ const TIERS = [
       "Dedicated escrow workrooms",
       "Double-entry ledger & CSV exports",
     ],
-    cta: "Start Agency plan",
-    to: "/signup",
-    footnote: "Cancel or switch anytime.",
-    featured: false,
   },
 ];
 
 export function Pricing() {
+  const plans = useWorkspace((state) => state.plans);
+  const loadPlans = useWorkspace((state) => state.loadPlans);
+
+  useEffect(() => {
+    if (plans.length === 0) {
+      loadPlans().catch(() => {});
+    }
+  }, [plans.length, loadPlans]);
+
+  const displayPlans = plans.length > 0 ? plans : DEFAULT_TIERS;
+  const tiers = displayPlans.map((p, idx) => ({
+    name: p.name,
+    badge: p.badge || (idx === 0 ? "Free" : idx === 1 ? "Most Popular" : "Scale"),
+    price: p.price_cents === 0 ? "$0" : formatCents(p.price_cents).replace(".00", ""),
+    cadence: p.price_cents === 0 ? "to get started" : "per month",
+    description: p.tagline || "",
+    features: p.features || [],
+    cta: p.price_cents === 0 ? "Create your free account" : `Get started with ${p.name}`,
+    to: "/signup",
+    footnote: p.price_cents === 0 ? "No credit card required." : "Select plan & pay after sign in.",
+    featured: p.id === "pro_tier" || idx === 0,
+  }));
+
   return (
     <PublicLayout>
       <div className="mx-auto w-full max-w-6xl px-5 py-14 sm:px-8 sm:py-20">
@@ -78,7 +92,7 @@ export function Pricing() {
         </section>
 
         <section className="mt-12 grid gap-6 lg:grid-cols-3">
-          {TIERS.map((tier) => (
+          {tiers.map((tier) => (
             <div
               className={`relative flex flex-col justify-between overflow-hidden rounded-3xl border p-7 shadow-card sm:p-8 ${
                 tier.featured

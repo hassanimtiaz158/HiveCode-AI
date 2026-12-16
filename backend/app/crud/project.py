@@ -33,11 +33,13 @@ async def create_project(
     name: str,
     stack_profile: str = "vite-react-tailwind",
     github_repo: str = "",
+    description: str = "",
 ) -> Project:
     """Create and persist a new project."""
     project = Project(
         owner_id=owner_id,
         name=name.strip(),
+        description=description.strip(),
         stack_profile=stack_profile,
         github_repo=github_repo.strip(),
         current_version=0,

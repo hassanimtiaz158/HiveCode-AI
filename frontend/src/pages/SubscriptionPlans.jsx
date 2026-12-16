@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { ArrowRight, Check, CreditCard, FolderKanban, Sparkles, Zap } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { AppLayout } from "../components/site/AppLayout";
@@ -12,26 +13,41 @@ export function SubscriptionPlans() {
   const projects = useWorkspace((state) => state.projects);
   const selectPlanForCheckout = useWorkspace((state) => state.selectPlanForCheckout);
   const completeSubscriptionCheckout = useWorkspace((state) => state.completeSubscriptionCheckout);
+  const loadSubscriptionData = useWorkspace((state) => state.loadSubscriptionData);
+  const loadProjects = useWorkspace((state) => state.loadProjects);
 
-  const activePlan = plans.find((p) => p.id === subscription.plan_id) || plans[0];
+  useEffect(() => {
+    loadSubscriptionData().catch(() => {});
+    loadProjects().catch(() => {});
+  }, [loadSubscriptionData, loadProjects]);
+
+  const activePlan = plans.find((p) => p.id === subscription.plan_id) || plans[0] || {
+    id: "free_tier",
+    name: "Free Starter",
+    monthly_token_quota: 100000,
+    max_projects: 2,
+    max_edits_per_month: 10,
+    price_cents: 0,
+    features: [],
+  };
 
   const tokenPercent = Math.min(
     100,
-    Math.round((usageCounter.tokens_consumed / activePlan.monthly_token_quota) * 100),
+    Math.round((usageCounter.tokens_consumed / Math.max(activePlan.monthly_token_quota, 1)) * 100),
   );
   const projectPercent = Math.min(
     100,
-    Math.round((projects.length / activePlan.max_projects) * 100),
+    Math.round((projects.length / Math.max(activePlan.max_projects, 1)) * 100),
   );
   const editPercent = Math.min(
     100,
-    Math.round((usageCounter.edits_count / activePlan.max_edits_per_month) * 100),
+    Math.round((usageCounter.edits_count / Math.max(activePlan.max_edits_per_month, 1)) * 100),
   );
 
-  function handleSelectPlan(plan) {
+  async function handleSelectPlan(plan) {
     selectPlanForCheckout(plan.id);
     if (plan.price_cents === 0) {
-      completeSubscriptionCheckout({ planId: plan.id });
+      await completeSubscriptionCheckout({ planId: plan.id });
       navigate("/projects");
       return;
     }

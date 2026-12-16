@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Activity,
   ExternalLink,
@@ -24,14 +24,29 @@ export function ProjectsList() {
   const deploymentRequests = useWorkspace((state) => state.deploymentRequests);
   const createProject = useWorkspace((state) => state.createProject);
   const setActiveProjectId = useWorkspace((state) => state.setActiveProjectId);
+  const loadProjects = useWorkspace((state) => state.loadProjects);
+  const loadDeployments = useWorkspace((state) => state.loadDeployments);
+  const loadSubscriptionData = useWorkspace((state) => state.loadSubscriptionData);
 
   const [query, setQuery] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [stackProfile, setStackProfile] = useState("vite-react-tailwind");
+  const [createError, setCreateError] = useState("");
+  const [isCreating, setIsCreating] = useState(false);
 
-  const activePlan = plans.find((p) => p.id === subscription.plan_id) || plans[0];
+  useEffect(() => {
+    loadProjects().catch(() => {});
+    loadDeployments().catch(() => {});
+    loadSubscriptionData().catch(() => {});
+  }, [loadProjects, loadDeployments, loadSubscriptionData]);
+
+  const activePlan = plans.find((p) => p.id === subscription?.plan_id) || plans[0] || {
+    id: "free_tier",
+    name: "Free Starter",
+    max_projects: 2,
+  };
   const atLimit = projects.length >= activePlan.max_projects;
 
   const filtered = projects.filter((p) => {
@@ -44,14 +59,22 @@ export function ProjectsList() {
     );
   });
 
-  function handleCreate(event) {
+  async function handleCreate(event) {
     event.preventDefault();
-    if (!name.trim()) return;
-    const created = createProject({ name, description, stack_profile: stackProfile });
-    setModalOpen(false);
-    setName("");
-    setDescription("");
-    navigate(`/projects/${created.id}/versions`);
+    if (!name.trim() || isCreating) return;
+    setCreateError("");
+    setIsCreating(true);
+    try {
+      const created = await createProject({ name, description, stack_profile: stackProfile });
+      setModalOpen(false);
+      setName("");
+      setDescription("");
+      navigate(`/projects/${created.id}/versions`);
+    } catch (err) {
+      setCreateError(err?.detail || err?.message || "Failed to create project.");
+    } finally {
+      setIsCreating(false);
+    }
   }
 
   return (
@@ -226,6 +249,11 @@ export function ProjectsList() {
             </div>
 
             <form className="mt-5 space-y-4" onSubmit={handleCreate}>
+              {createError && (
+                <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200">
+                  {createError}
+                </div>
+              )}
               <div>
                 <label className="auth-label" htmlFor="new-project-name">
                   Project Name

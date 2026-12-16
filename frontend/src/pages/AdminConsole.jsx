@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Cpu, ShieldCheck, UserCheck, Users } from "lucide-react";
 import { Link } from "react-router-dom";
 import { AppLayout } from "../components/site/AppLayout";
@@ -6,18 +7,19 @@ import { useWorkspace } from "../store/workspace";
 
 export function AdminConsole() {
   const users = useWorkspace((state) => state.users);
+  const developers = useWorkspace((state) => state.developers);
   const deploymentRequests = useWorkspace((state) => state.deploymentRequests);
-  const projects = useWorkspace((state) => state.projects);
+  const adminRuns = useWorkspace((state) => state.adminRuns);
   const plans = useWorkspace((state) => state.plans);
   const assignDeveloper = useWorkspace((state) => state.assignDeveloper);
+  const loadAdminOverview = useWorkspace((state) => state.loadAdminOverview);
 
-  const developers = users.filter((u) => u.role === "developer");
+  useEffect(() => {
+    loadAdminOverview().catch(() => {});
+  }, [loadAdminOverview]);
+
   const pendingTickets = deploymentRequests.filter((r) => r.status === "pending_assignment");
-  const allRuns = projects.flatMap((p) =>
-    p.versions.flatMap((v) =>
-      (v.runs || []).map((r) => ({ ...r, projectName: p.name, versionN: v.n })),
-    ),
-  );
+  const allRuns = adminRuns;
 
   return (
     <AppLayout
