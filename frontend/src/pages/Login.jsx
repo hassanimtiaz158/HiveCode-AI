@@ -6,13 +6,11 @@ import { AuthInput } from "../components/AuthInput";
 import { AuthLayout } from "../components/AuthLayout";
 import { useAuthForm } from "../hooks/useAuthForm";
 import {
-  isAuthServiceUnavailable,
   isUnverifiedError,
   signIn,
   toAuthErrorMessage,
 } from "../services/authService";
 import { useAuth } from "../store/auth";
-import { authenticateLocalUser } from "../utils/localAuthFallback";
 import { getDefaultHomeForRole, getUserRole } from "../utils/roles";
 import { validateEmail, validatePassword } from "../utils/validation";
 
@@ -56,19 +54,7 @@ export function Login() {
           navigate("/verify-email", { replace: true });
           return;
         }
-        // Until the auth API ships, authenticate against locally registered or seeded profiles.
-        if (!isAuthServiceUnavailable(error)) throw error;
-        try {
-          signedInUser = authenticateLocalUser(email, password);
-          setUser(signedInUser);
-        } catch (localError) {
-          if (isUnverifiedError(localError)) {
-            setPendingEmail(email);
-            navigate("/verify-email", { replace: true });
-            return;
-          }
-          throw localError;
-        }
+        throw error;
       }
       const roleHome = getDefaultHomeForRole(getUserRole(signedInUser));
       navigate(location.state?.from || roleHome, { replace: true });

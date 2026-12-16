@@ -14,7 +14,7 @@ from sqlalchemy import select
 
 from app.core.security import hash_password
 from app.db.session import AsyncSessionLocal
-from app.models.user import Plan, Subscription, User
+from app.models.user import DeveloperProfile, Plan, Subscription, User
 
 
 async def seed():
@@ -37,6 +37,14 @@ async def seed():
                 max_projects=10,
                 max_edits_per_month=100,
                 price_cents=2900,
+            ),
+            Plan(
+                id="agency_tier",
+                name="Agency Scale",
+                monthly_token_quota=5_000_000,
+                max_projects=50,
+                max_edits_per_month=500,
+                price_cents=7900,
             ),
         ]
 
@@ -111,7 +119,27 @@ async def seed():
                 session.add(subscription)
                 print(f"  + Added user: {new_user.full_name} <{new_user.email}> [{new_user.role}]")
             else:
+                user_obj = existing_user
                 print(f"  . User already exists: {existing_user.email}")
+
+            if not existing_user:
+                user_obj = new_user
+
+            if u["role"] == "developer":
+                prof = await session.get(DeveloperProfile, user_obj.id)
+                if not prof:
+                    session.add(
+                        DeveloperProfile(
+                            user_id=user_obj.id,
+                            title="Senior Frontend & Cloudflare Edge Specialist",
+                            location="Lahore, PK",
+                            bio="Deployed Vite/React storefronts with custom domains and zero-downtime SSL cutovers.",
+                            skills=["Vercel", "Cloudflare Pages", "Custom DNS & SSL", "GitHub Actions"],
+                            avg_turnaround="4 hours",
+                            typical_quote_cents=4500,
+                            availability="Available Now",
+                        )
+                    )
 
         await session.commit()
         print("\n[SUCCESS] Database seeding successfully completed!")

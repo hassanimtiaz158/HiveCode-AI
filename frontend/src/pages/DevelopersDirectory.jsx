@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CheckCircle2, Clock, MapPin, Rocket, Search, Star } from "lucide-react";
 import { Link } from "react-router-dom";
 import { AppLayout } from "../components/site/AppLayout";
@@ -6,11 +6,17 @@ import { formatCents } from "../components/ui/StatusBadge";
 import { useWorkspace } from "../store/workspace";
 
 export function DevelopersDirectory() {
-  const users = useWorkspace((state) => state.users);
+  const developers = useWorkspace((state) => state.developers);
+  const loadDevelopers = useWorkspace((state) => state.loadDevelopers);
+  const loading = useWorkspace((state) => state.loading.developers);
+
   const [query, setQuery] = useState("");
   const [skillFilter, setSkillFilter] = useState("all");
 
-  const developers = users.filter((u) => u.role === "developer");
+  useEffect(() => {
+    loadDevelopers().catch(() => {});
+  }, [loadDevelopers]);
+
   const allSkills = Array.from(
     new Set(developers.flatMap((d) => d.developer_profile?.skills || [])),
   );
@@ -80,7 +86,18 @@ export function DevelopersDirectory() {
       </div>
 
       {/* Developer Cards */}
-      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+      {loading && developers.length === 0 ? (
+        <div className="rounded-3xl border border-white/10 bg-navy-900/50 p-10 text-center text-sm text-slate-400">
+          Loading registered developers from backend...
+        </div>
+      ) : filtered.length === 0 ? (
+        <div className="rounded-3xl border border-white/10 bg-navy-900/50 p-10 text-center text-sm text-slate-400">
+          {developers.length === 0
+            ? "No registered developer accounts exist yet. Sign up with a Developer role to appear here."
+            : "No developers match your current search or specialty filter."}
+        </div>
+      ) : (
+        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
         {filtered.map((dev) => {
           const profile = dev.developer_profile || {};
           return (
@@ -151,7 +168,8 @@ export function DevelopersDirectory() {
             </article>
           );
         })}
-      </div>
+        </div>
+      )}
     </AppLayout>
   );
 }

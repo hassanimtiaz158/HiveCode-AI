@@ -68,9 +68,9 @@ export default function App() {
         path="/deploy/request"
       />
 
-      {/* Shared Project Inspection & Marketplace Routes (Scoped Inside Pages) */}
+      {/* Shared Project Inspection & Marketplace Routes (Scoped Inside Pages & Backend RBAC) */}
       <Route
-        element={<RequireRole allowedRoles={["user", "admin"]}><ProjectVersions /></RequireRole>}
+        element={<RequireRole allowedRoles={["user", "developer", "admin"]}><ProjectVersions /></RequireRole>}
         path="/projects/:projectId/versions"
       />
       <Route
@@ -78,7 +78,7 @@ export default function App() {
         path="/projects/:projectId/versions/:versionN/files"
       />
       <Route
-        element={<RequireRole allowedRoles={["user", "admin"]}><ProjectInsights /></RequireRole>}
+        element={<RequireRole allowedRoles={["user", "developer", "admin"]}><ProjectInsights /></RequireRole>}
         path="/projects/:projectId/insights"
       />
       <Route

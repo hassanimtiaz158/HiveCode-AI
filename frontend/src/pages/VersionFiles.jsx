@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ArrowLeft,
   Check,
   Code2,
   Copy,
   Database,
+  ExternalLink,
   Eye,
   FileCode2,
   FileJson,
@@ -24,11 +25,12 @@ export function VersionFiles() {
   const user = useAuth((state) => state.user);
   const role = getUserRole(user);
   const projects = useWorkspace((state) => state.projects);
+  const loadProjectDetail = useWorkspace((state) => state.loadProjectDetail);
 
-  const project = projects.find((p) => p.id === projectId) || projects[0];
+  const project = projects.find((p) => p.id === projectId);
   const requestedN = Number(versionN) || project?.current_version || 1;
   const version =
-    project?.versions.find((v) => v.n === requestedN) || project?.versions.at(-1);
+    project?.versions?.find((v) => v.n === requestedN) || project?.versions?.at(-1);
 
   const files = version?.files || [];
   const [selectedPath, setSelectedPath] = useState(files[0]?.path || "");
@@ -36,12 +38,29 @@ export function VersionFiles() {
   const [search, setSearch] = useState("");
   const [viewMode, setViewMode] = useState("code"); // "code" | "preview"
   const [copied, setCopied] = useState(false);
+  const [loading, setLoading] = useState(!project);
+
+  useEffect(() => {
+    if (!projectId) return;
+    setLoading(true);
+    loadProjectDetail(projectId)
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, [projectId, loadProjectDetail]);
+
+  if (loading && !project) {
+    return (
+      <AppLayout title="Loading Version Files...">
+        <p className="text-sm text-slate-400">Fetching tracked source files from backend...</p>
+      </AppLayout>
+    );
+  }
 
   if (!project || !version) {
     return (
       <AppLayout title="Version Not Found">
-        <Link className="btn-link" to="/projects">
-          Return to Projects
+        <Link className="btn-link" to={role === "developer" ? "/deployments" : "/projects"}>
+          {role === "developer" ? "Back to Workrooms" : "Return to Projects"}
         </Link>
       </AppLayout>
     );
@@ -228,29 +247,41 @@ export function VersionFiles() {
           </div>
 
           {viewMode === "preview" ? (
-            <div className="mt-5 overflow-hidden rounded-2xl border border-white/10 bg-amber-50 p-6 text-slate-900">
-              <div className="rounded-xl bg-white p-6 shadow-sm">
-                <div className="flex items-center justify-between border-b border-slate-200 pb-4">
-                  <span className="text-lg font-bold">{project.name}</span>
-                  <span className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white">
-                    Version v{version.n}
-                  </span>
+            <div className="mt-5 overflow-hidden rounded-2xl border border-white/10 bg-navy-950 p-4">
+              {version.preview_url ? (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs text-slate-300">
+                      Compiled Sandbox Preview (v{version.n})
+                    </span>
+                    <a
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500"
+                      href={version.preview_url}
+                      rel="noopener noreferrer"
+                      target="_blank"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" /> Open in New Tab
+                    </a>
+                  </div>
+                  <div className="overflow-hidden rounded-xl bg-white">
+                    <iframe
+                      className="h-[460px] w-full border-0"
+                      src={version.preview_url}
+                      title={`Preview v${version.n}`}
+                    />
+                  </div>
                 </div>
-                <div className="py-8 text-center">
-                  <h2 className="text-3xl font-bold text-slate-900">{project.name}</h2>
-                  <p className="mx-auto mt-2 max-w-lg text-sm text-slate-600">
-                    {project.description}
-                  </p>
-                </div>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  {files.map((f) => (
-                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-3" key={f.id}>
-                      <p className="font-mono text-xs font-semibold text-indigo-700">{f.path}</p>
-                      <p className="mt-1 text-xs text-slate-600">{f.summary}</p>
-                    </div>
-                  ))}
-                </div>
-              </div>
+              ) : version.screenshot_url ? (
+                <img
+                  alt={`Playwright screenshot v${version.n}`}
+                  className="mx-auto rounded-xl border border-white/10"
+                  src={version.screenshot_url}
+                />
+              ) : (
+                <p className="p-6 text-center text-sm text-slate-400">
+                  No compiled sandbox preview artifact is attached to v{version.n}. Inspect the source files in the code tab.
+                </p>
+              )}
             </div>
           ) : activeFile ? (
             <div className="mt-5 space-y-4">

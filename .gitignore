@@ -40,3 +40,4 @@ desktop.ini
 *.log
 tmp/
 temp/
+backend/previews/

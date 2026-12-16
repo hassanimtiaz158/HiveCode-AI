@@ -1,9 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowLeft, CheckCircle2, Cpu, FileText, GitCompare, MessageSquare, Volume2, XCircle } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import { AppLayout } from "../components/site/AppLayout";
 import { StatusBadge, formatShortDate } from "../components/ui/StatusBadge";
+import { useAuth } from "../store/auth";
 import { useWorkspace } from "../store/workspace";
+import { getUserRole } from "../utils/roles";
 
 const TABS = [
   { id: "messages", label: "Messages & Voice", icon: MessageSquare },
@@ -14,15 +16,35 @@ const TABS = [
 
 export function ProjectInsights() {
   const { projectId } = useParams();
+  const user = useAuth((state) => state.user);
+  const role = getUserRole(user);
   const projects = useWorkspace((state) => state.projects);
-  const project = projects.find((p) => p.id === projectId) || projects[0];
+  const loadProjectDetail = useWorkspace((state) => state.loadProjectDetail);
+  const project = projects.find((p) => p.id === projectId);
   const [tab, setTab] = useState("messages");
+  const [loading, setLoading] = useState(!project);
+
+  useEffect(() => {
+    if (!projectId) return;
+    setLoading(true);
+    loadProjectDetail(projectId)
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, [projectId, loadProjectDetail]);
+
+  if (loading && !project) {
+    return (
+      <AppLayout title="Loading Project Insights...">
+        <p className="text-sm text-slate-400">Fetching project chat, specs, and logs...</p>
+      </AppLayout>
+    );
+  }
 
   if (!project) {
     return (
       <AppLayout title="Project Not Found">
-        <Link className="btn-link" to="/projects">
-          Back to Projects
+        <Link className="btn-link" to={role === "developer" ? "/deployments" : "/projects"}>
+          {role === "developer" ? "Back to Workrooms" : "Back to Projects"}
         </Link>
       </AppLayout>
     );

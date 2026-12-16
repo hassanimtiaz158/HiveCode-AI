@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ArrowLeft,
   Building2,
@@ -11,6 +11,7 @@ import {
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { AppLayout } from "../components/site/AppLayout";
 import { formatCents } from "../components/ui/StatusBadge";
+import { useAuth } from "../store/auth";
 import { useWorkspace } from "../store/workspace";
 
 const PAYMENT_METHODS = [
@@ -43,32 +44,55 @@ const PAYMENT_METHODS = [
 export function SubscriptionCheckout() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  const user = useAuth((state) => state.user);
 
   const plans = useWorkspace((state) => state.plans);
   const selectedCheckoutPlanId = useWorkspace((state) => state.selectedCheckoutPlanId);
   const completeSubscriptionCheckout = useWorkspace((state) => state.completeSubscriptionCheckout);
+  const loadPlans = useWorkspace((state) => state.loadPlans);
+
+  useEffect(() => {
+    if (plans.length === 0) {
+      loadPlans().catch(() => {});
+    }
+  }, [plans.length, loadPlans]);
 
   const requestedPlanId = searchParams.get("plan") || selectedCheckoutPlanId || "pro_tier";
-  const selectedPlan = plans.find((p) => p.id === requestedPlanId) || plans[1];
+  const selectedPlan = plans.find((p) => p.id === requestedPlanId) || plans[1] || plans[0] || {
+    id: requestedPlanId,
+    name: "Pro Merchant",
+    tagline: "Expanded AI quotas",
+    price_cents: 2900,
+    monthly_token_quota: 1000000,
+    max_projects: 10,
+    max_edits_per_month: 100,
+  };
 
   const [method, setMethod] = useState("card");
-  const [cardName, setCardName] = useState("Tariq Khan");
+  const [cardName, setCardName] = useState(user?.full_name || "Account Holder");
   const [cardNumber, setCardNumber] = useState("4242 •••• •••• 4242");
   const [expiry, setExpiry] = useState("12/28");
   const [cvc, setCvc] = useState("424");
   const [walletPhone, setWalletPhone] = useState("03001234567");
   const [bankRef, setBankRef] = useState("IBFT-PK-992104");
   const [receipt, setReceipt] = useState(null);
+  const [isPaying, setIsPaying] = useState(false);
 
-  function handleConfirmPayment(event) {
+  async function handleConfirmPayment(event) {
     event.preventDefault();
-    completeSubscriptionCheckout({ planId: selectedPlan.id });
-    setReceipt({
-      txnId: `TXN-${Date.now().toString().slice(-6)}`,
-      methodLabel: PAYMENT_METHODS.find((m) => m.id === method)?.label || method,
-      amount: formatCents(selectedPlan.price_cents),
-      planName: selectedPlan.name,
-    });
+    if (isPaying) return;
+    setIsPaying(true);
+    try {
+      await completeSubscriptionCheckout({ planId: selectedPlan.id, paymentMethod: method });
+      setReceipt({
+        txnId: `TXN-${Date.now().toString().slice(-6)}`,
+        methodLabel: PAYMENT_METHODS.find((m) => m.id === method)?.label || method,
+        amount: formatCents(selectedPlan.price_cents),
+        planName: selectedPlan.name,
+      });
+    } finally {
+      setIsPaying(false);
+    }
   }
 
   return (

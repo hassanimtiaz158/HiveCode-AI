@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
+  Activity,
   ArrowLeft,
   CheckCircle2,
   CreditCard,
@@ -33,8 +34,11 @@ export function DeploymentWorkroom() {
   const role = getUserRole(user);
 
   const deploymentRequests = useWorkspace((state) => state.deploymentRequests);
-  const users = useWorkspace((state) => state.users);
-  const payments = useWorkspace((state) => state.payments);
+  const developers = useWorkspace((state) => state.developers);
+  const loadDeploymentDetail = useWorkspace((state) => state.loadDeploymentDetail);
+  const loadDevelopers = useWorkspace((state) => state.loadDevelopers);
+  const applyRealtimeDeployment = useWorkspace((state) => state.applyRealtimeDeployment);
+  const appendRealtimeWorkroomMessage = useWorkspace((state) => state.appendRealtimeWorkroomMessage);
   const sendWorkroomMessage = useWorkspace((state) => state.sendWorkroomMessage);
   const assignDeveloper = useWorkspace((state) => state.assignDeveloper);
   const submitQuote = useWorkspace((state) => state.submitQuote);
@@ -43,19 +47,69 @@ export function DeploymentWorkroom() {
   const markDeploymentLive = useWorkspace((state) => state.markDeploymentLive);
   const confirmLiveDeployment = useWorkspace((state) => state.confirmLiveDeployment);
 
-  const req = deploymentRequests.find((r) => r.id === requestId) || deploymentRequests[0];
-  const developers = users.filter((u) => u.role === "developer");
-
+  const req = deploymentRequests.find((r) => r.id === requestId);
+  const [loading, setLoading] = useState(!req);
+  const [actionError, setActionError] = useState("");
   const [chatText, setChatText] = useState("");
   const [quoteDollars, setQuoteDollars] = useState("45");
   const [quoteDeliverables, setQuoteDeliverables] = useState(
     "Production build, DNS A/CNAME bindings, SSL cert, and post-launch QA.",
   );
-  const [liveUrlInput, setLiveUrlInput] = useState(
-    req ? `https://${req.target_domain}` : "https://live.example.pk",
-  );
+  const [liveUrlInput, setLiveUrlInput] = useState("");
   const [payModalQuote, setPayModalQuote] = useState(null);
   const [gatewayMethod, setGatewayMethod] = useState("Safepay Card");
+
+  useEffect(() => {
+    if (!requestId) return;
+    setLoading(true);
+    loadDeploymentDetail(requestId)
+      .then((dep) => {
+        if (dep?.target_domain && !liveUrlInput) {
+          setLiveUrlInput(`https://${dep.target_domain}`);
+        }
+      })
+      .catch(() => {})
+      .finally(() => setLoading(false));
+
+    if (role === "admin" || role === "user") {
+      loadDevelopers().catch(() => {});
+    }
+  }, [requestId, role, loadDeploymentDetail, loadDevelopers]);
+
+  // Real-time WebSocket updates for shared workroom chat & ticket transitions
+  useEffect(() => {
+    if (!requestId) return undefined;
+    let socket = null;
+    try {
+      const wsProtocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+      socket = new WebSocket(`${wsProtocol}//${window.location.host}/api/v1/deployments/${requestId}/ws`);
+      socket.onmessage = (event) => {
+        try {
+          const data = JSON.parse(event.data);
+          if (data.event === "workroom_message" && data.message) {
+            appendRealtimeWorkroomMessage(requestId, data.message);
+          } else if (data.event === "deployment_updated" && data.deployment) {
+            applyRealtimeDeployment(data.deployment);
+          }
+        } catch {
+          // ignore malformed event
+        }
+      };
+    } catch {
+      // fallback to manual refresh if WS blocked
+    }
+    return () => {
+      if (socket) socket.close();
+    };
+  }, [requestId, appendRealtimeWorkroomMessage, applyRealtimeDeployment]);
+
+  if (loading && !req) {
+    return (
+      <AppLayout title="Loading Deployment Workroom...">
+        <p className="text-sm text-slate-400">Connecting to workroom and loading messages...</p>
+      </AppLayout>
+    );
+  }
 
   if (!req) {
     return (
@@ -67,44 +121,48 @@ export function DeploymentWorkroom() {
     );
   }
 
-  const assignedDev = users.find((u) => u.id === req.assigned_developer_id);
-  const activeQuote = req.quotes.find((q) => q.status === "submitted") || req.quotes.at(-1);
-  const payment = payments.find((p) => p.request_id === req.id);
+  const assignedDev = req.assigned_developer;
+  const activeQuote = req.quotes?.find((q) => q.status === "submitted") || req.quotes?.at(-1);
+  const payment = req.payment;
   const currentStepIdx = LIFECYCLE_STEPS.findIndex((s) => s.key === req.status);
 
-  function handleSendChat(event) {
+  async function handleSendChat(event) {
     event.preventDefault();
     if (!chatText.trim()) return;
-    const senderName =
-      user?.full_name ||
-      (role === "developer"
-        ? assignedDev?.full_name || "Developer"
-        : role === "admin"
-        ? "Platform Admin"
-        : "Client");
-    sendWorkroomMessage(req.id, {
-      senderName,
-      senderRole: role,
-      text: chatText,
-    });
-    setChatText("");
+    setActionError("");
+    try {
+      await sendWorkroomMessage(req.id, { text: chatText });
+      setChatText("");
+    } catch (err) {
+      setActionError(err?.detail || err?.message || "Failed to send message.");
+    }
   }
 
-  function handleSubmitQuote(event) {
+  async function handleSubmitQuote(event) {
     event.preventDefault();
+    setActionError("");
     const cents = Math.max(500, Math.round(Number(quoteDollars || 45) * 100));
-    submitQuote(req.id, {
-      amountCents: cents,
-      deliverables: quoteDeliverables,
-      estimatedHours: 4,
-    });
+    try {
+      await submitQuote(req.id, {
+        amountCents: cents,
+        deliverables: quoteDeliverables,
+        estimatedHours: 4,
+      });
+    } catch (err) {
+      setActionError(err?.detail || err?.message || "Failed to submit quote.");
+    }
   }
 
-  function handlePayEscrow(event) {
+  async function handlePayEscrow(event) {
     event.preventDefault();
     if (!payModalQuote) return;
-    acceptAndPayQuote(req.id, payModalQuote.id, gatewayMethod);
-    setPayModalQuote(null);
+    setActionError("");
+    try {
+      await acceptAndPayQuote(req.id, payModalQuote.id, gatewayMethod);
+      setPayModalQuote(null);
+    } catch (err) {
+      setActionError(err?.detail || err?.message || "Payment failed.");
+    }
   }
 
   return (
@@ -117,9 +175,15 @@ export function DeploymentWorkroom() {
           <ArrowLeft className="h-4 w-4" /> All Deployments
         </Link>
       }
-      subtitle={`Ticket ${req.id} • Workroom ${req.chat_room_id} • Target: ${req.target_domain} (${req.hosting_provider})`}
+      subtitle={`Ticket ${req.id.slice(0, 8)} • Workroom ${req.chat_room_id.slice(0, 8)} • Target: ${req.target_domain} (${req.hosting_provider})`}
       title={`${req.project_name} (v${req.version_n}) — Deployment Workroom`}
     >
+      {actionError && (
+        <div className="mb-4 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200">
+          {actionError}
+        </div>
+      )}
+
       {/* Lifecycle Stepper */}
       <section className="mb-6 rounded-2xl border border-white/10 bg-navy-900/70 p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -154,23 +218,31 @@ export function DeploymentWorkroom() {
       <div className="grid gap-6 lg:grid-cols-12">
         {/* Left: Workroom Chat */}
         <section className="flex flex-col rounded-3xl border border-white/10 bg-navy-900/75 p-5 shadow-card lg:col-span-7">
-          <div className="flex items-center justify-between border-b border-white/10 pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
             <div>
               <h2 className="text-base font-bold text-white">Dedicated Workroom Chat</h2>
               <p className="font-mono text-[11px] text-slate-400">
-                Room ID: {req.chat_room_id} • Signed in as {role.toUpperCase()}
+                Room ID: {req.chat_room_id.slice(0, 8)} • Signed in as {role.toUpperCase()}
               </p>
             </div>
-            <Link
-              className="btn-link text-xs"
-              to={`/projects/${req.project_id}/versions/${req.version_n}/files`}
-            >
-              Inspect v{req.version_n} Files
-            </Link>
+            <div className="flex items-center gap-3">
+              <Link
+                className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-300 hover:underline"
+                to={`/projects/${req.project_id}/insights`}
+              >
+                <Activity className="h-3.5 w-3.5" /> Project Workflow & Chat
+              </Link>
+              <Link
+                className="btn-link text-xs"
+                to={`/projects/${req.project_id}/versions/${req.version_n}/files`}
+              >
+                Inspect v{req.version_n} Files
+              </Link>
+            </div>
           </div>
 
           <div className="my-4 max-h-[360px] flex-1 space-y-3 overflow-y-auto pr-1">
-            {req.workroom_messages.map((m) => (
+            {(req.workroom_messages || []).map((m) => (
               <div
                 className={`rounded-2xl border p-3.5 text-sm ${
                   m.sender_role === "system"
@@ -225,7 +297,7 @@ export function DeploymentWorkroom() {
             {assignedDev ? (
               <div className="mt-3 space-y-2.5 text-xs">
                 <p className="text-base font-bold text-white">{assignedDev.full_name}</p>
-                <p className="text-slate-400">{assignedDev.developer_profile?.title}</p>
+                <p className="text-slate-400">{assignedDev.title}</p>
                 {(role === "developer" || role === "admin") && (
                   <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-navy-950 p-3 font-mono text-[11px] text-emerald-300">
                     <KeyRound className="h-4 w-4 shrink-0 text-brand-cyan" />
@@ -239,28 +311,44 @@ export function DeploymentWorkroom() {
                   <span>{req.notes}</span>
                 </div>
               </div>
-            ) : role === "admin" ? (
+            ) : role === "admin" || role === "user" ? (
               <div className="mt-3 space-y-3">
                 <p className="text-xs text-amber-300">
-                  Admin Action: Assign an engineer to generate a 4-hour read-only GitHub token:
+                  {role === "admin" ? "Admin Action:" : "Select & Assign:"} Assign a registered developer to share this workroom, chat history, and project workflow:
                 </p>
-                <div className="space-y-2">
-                  {developers.map((dev) => (
-                    <button
-                      className="flex w-full items-center justify-between rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-left text-xs text-white hover:border-brand-indigo"
-                      key={dev.id}
-                      onClick={() => assignDeveloper(req.id, dev.id)}
-                      type="button"
-                    >
-                      <span>{dev.full_name}</span>
-                      <span className="text-brand-cyan">Assign →</span>
-                    </button>
-                  ))}
-                </div>
+                {developers.length === 0 ? (
+                  <p className="text-xs text-slate-400">
+                    No active verified developer accounts found yet.
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {developers.map((dev) => (
+                      <button
+                        className="flex w-full items-center justify-between rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-left text-xs text-white hover:border-brand-indigo"
+                        key={dev.id}
+                        onClick={async () => {
+                          setActionError("");
+                          try {
+                            await assignDeveloper(req.id, dev.id);
+                          } catch (err) {
+                            setActionError(err?.detail || err?.message || "Failed to assign developer.");
+                          }
+                        }}
+                        type="button"
+                      >
+                        <div>
+                          <p className="font-semibold text-white">{dev.full_name}</p>
+                          <p className="text-[11px] text-slate-400">{dev.developer_profile?.title || dev.email}</p>
+                        </div>
+                        <span className="text-brand-cyan font-semibold">Assign →</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             ) : (
               <p className="mt-3 text-xs text-amber-300">
-                Awaiting platform administrator assignment of a vetted deployment engineer.
+                Awaiting assignment of a registered deployment engineer.
               </p>
             )}
           </div>
@@ -364,11 +452,13 @@ export function DeploymentWorkroom() {
                         className="auth-field flex-1 text-xs"
                         id="live-url-input"
                         onChange={(e) => setLiveUrlInput(e.target.value)}
-                        value={liveUrlInput}
+                        value={liveUrlInput || `https://${req.target_domain}`}
                       />
                       <button
                         className="rounded-xl border border-white/15 bg-white/[0.05] px-3 text-xs font-semibold text-white hover:bg-white/10"
-                        onClick={() => markDeploymentLive(req.id, liveUrlInput)}
+                        onClick={() =>
+                          markDeploymentLive(req.id, liveUrlInput || `https://${req.target_domain}`)
+                        }
                         type="button"
                       >
                         Post URL

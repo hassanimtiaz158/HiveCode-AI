@@ -237,7 +237,7 @@ export function VoiceIntakeCard({ onConfirm }) {
       <div className="flex flex-col items-center gap-3 py-12 text-center" aria-live="polite">
         <Loader2 className="h-8 w-8 animate-spin text-brand-cyan" />
         <p className="text-sm text-slate-300">Transcribing your brief...</p>
-        <p className="text-xs text-slate-500">Demo mode: this transcript is simulated.</p>
+        <p className="text-xs text-slate-500">Converting speech to text via ElevenLabs STT.</p>
       </div>
     );
   }

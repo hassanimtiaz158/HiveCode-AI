@@ -10,12 +10,10 @@ import { PhoneInput } from "../components/PhoneInput";
 import { useAuthForm } from "../hooks/useAuthForm";
 import {
   isAccountExistsError,
-  isAuthServiceUnavailable,
   signUp,
   toAuthErrorMessage,
 } from "../services/authService";
 import { useAuth } from "../store/auth";
-import { registerLocalUser } from "../utils/localAuthFallback";
 import { generateStrongPassword } from "../utils/password";
 import {
   toE164,
@@ -100,32 +98,6 @@ export function Signup() {
             },
           });
           return;
-        }
-        if (isAuthServiceUnavailable(error)) {
-          try {
-            registerLocalUser({
-              fullName: String(fields.fullName),
-              email,
-              password: String(fields.password),
-              phoneNumber,
-              role,
-            });
-            setPendingEmail(email);
-            navigate("/verify-email", { replace: true });
-            return;
-          } catch (localError) {
-            if (isAccountExistsError(localError)) {
-              navigate("/login", {
-                replace: true,
-                state: {
-                  email,
-                  infoMessage: "An account with this email already exists. Please sign in.",
-                },
-              });
-              return;
-            }
-            throw localError;
-          }
         }
         throw error;
       }

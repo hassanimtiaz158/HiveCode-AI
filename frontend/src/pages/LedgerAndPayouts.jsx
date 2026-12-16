@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { CheckCircle2, DollarSign, Scale } from "lucide-react";
 import { AppLayout } from "../components/site/AppLayout";
 import { StatusBadge, formatCents, formatShortDate } from "../components/ui/StatusBadge";
@@ -9,6 +10,11 @@ export function LedgerAndPayouts() {
   const payoutPeriods = useWorkspace((state) => state.payoutPeriods);
   const payouts = useWorkspace((state) => state.payouts);
   const markPayoutPaid = useWorkspace((state) => state.markPayoutPaid);
+  const loadLedgerData = useWorkspace((state) => state.loadLedgerData);
+
+  useEffect(() => {
+    loadLedgerData().catch(() => {});
+  }, [loadLedgerData]);
 
   const totalDebits = ledgerEntries.reduce((sum, e) => sum + e.debit_cents, 0);
   const totalCredits = ledgerEntries.reduce((sum, e) => sum + e.credit_cents, 0);

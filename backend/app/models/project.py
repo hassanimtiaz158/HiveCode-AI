@@ -20,12 +20,14 @@ class Project(Base):
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
     )
     name: Mapped[str] = mapped_column(String(150), nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
     stack_profile: Mapped[str] = mapped_column(
         String(50), nullable=False, default="vite-react-tailwind", server_default="vite-react-tailwind"
     )
     current_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     current_req_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     github_repo: Mapped[str] = mapped_column(String(255), nullable=False, default="", server_default="")
+    live_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

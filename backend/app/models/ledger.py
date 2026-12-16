@@ -3,7 +3,7 @@ from datetime import datetime
 from typing import List, Optional
 
 import sqlalchemy as sa
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Integer, String, func
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Integer, String, Text, func
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -30,6 +30,9 @@ class DeploymentRequest(Base):
     version_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("versions.id"), nullable=False, index=True
     )
+    requester_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     status: Mapped[str] = mapped_column(
         String(50), nullable=False, default="pending_assignment", server_default="pending_assignment"
     )
@@ -39,6 +42,11 @@ class DeploymentRequest(Base):
     chat_room_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), default=uuid.uuid4, server_default=func.gen_random_uuid(), nullable=False
     )
+    target_domain: Mapped[str] = mapped_column(String(255), nullable=False, default="", server_default="")
+    hosting_provider: Mapped[str] = mapped_column(String(100), nullable=False, default="Vercel", server_default="Vercel")
+    notes: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+    live_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    scoped_github_token_hint: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -48,8 +56,40 @@ class DeploymentRequest(Base):
 
     project: Mapped["Project"] = relationship("Project", back_populates="deployment_requests")
     version: Mapped["Version"] = relationship("Version", back_populates="deployment_requests")
-    assigned_developer: Mapped[Optional["User"]] = relationship("User")
+    requester: Mapped[Optional["User"]] = relationship("User", foreign_keys=[requester_id])
+    assigned_developer: Mapped[Optional["User"]] = relationship("User", foreign_keys=[assigned_developer_id])
     quotes: Mapped[List["Quote"]] = relationship("Quote", back_populates="deployment_request", cascade="all, delete-orphan")
+    workroom_messages: Mapped[List["WorkroomMessage"]] = relationship(
+        "WorkroomMessage", back_populates="deployment_request", cascade="all, delete-orphan", order_by="WorkroomMessage.created_at.asc()"
+    )
+
+
+class WorkroomMessage(Base):
+    __tablename__ = "workroom_messages"
+    __table_args__ = (
+        CheckConstraint(
+            "sender_role IN ('user', 'developer', 'admin', 'system')",
+            name="check_workroom_message_role",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, server_default=func.gen_random_uuid()
+    )
+    request_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("deployment_requests.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    sender_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    sender_name: Mapped[str] = mapped_column(String(150), nullable=False)
+    sender_role: Mapped[str] = mapped_column(String(50), nullable=False)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+    deployment_request: Mapped["DeploymentRequest"] = relationship("DeploymentRequest", back_populates="workroom_messages")
 
 
 class Quote(Base):
@@ -69,6 +109,8 @@ class Quote(Base):
     )
     amount_cents: Mapped[int] = mapped_column(Integer, nullable=False)
     currency: Mapped[str] = mapped_column(String(3), nullable=False, default="USD", server_default="USD")
+    deliverables: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+    estimated_hours: Mapped[int] = mapped_column(Integer, nullable=False, default=4, server_default="4")
     status: Mapped[str] = mapped_column(
         String(50), nullable=False, default="submitted", server_default="submitted"
     )

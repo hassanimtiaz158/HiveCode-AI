@@ -51,6 +51,7 @@ async def resume_graph_endpoint(project_id: str, req: GraphResumeRequest):
         result = await resume_project_graph(
             thread_id=req.thread_id,
             resume_payload=payload,
+            project_id=project_id,
         )
         return {"status": "resumed", "state": result}
     except Exception as exc:
@@ -82,6 +83,7 @@ async def clarify_answer_endpoint(project_id: str, req: ClarifyAnswerRequest):
         result = await resume_project_graph(
             thread_id=tid,
             resume_payload={"answers": req.answers},
+            project_id=project_id,
         )
         return {"status": "success", "state": result}
     except Exception as exc:

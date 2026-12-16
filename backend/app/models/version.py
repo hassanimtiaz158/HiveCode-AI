@@ -1,11 +1,11 @@
 import uuid
 from datetime import datetime
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 
 import sqlalchemy as sa
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, func
-from sqlalchemy.dialects.postgresql import ARRAY, UUID
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -33,6 +33,9 @@ class Version(Base):
     commit_sha: Mapped[str] = mapped_column(String(40), nullable=False)
     summary: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[str] = mapped_column(String(50), nullable=False, default="draft", server_default="draft")
+    preview_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    screenshot_path: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    build_result: Mapped[Optional[Dict[str, Any]]] = mapped_column(JSONB, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -77,6 +80,7 @@ class File(Base):
         ARRAY(String), nullable=False, default=list, server_default="{}"
     )
     content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
     embedding: Mapped[Optional[List[float]]] = mapped_column(Vector(1536), nullable=True)
 
     version: Mapped["Version"] = relationship("Version", back_populates="files")

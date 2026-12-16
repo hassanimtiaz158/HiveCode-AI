@@ -15,9 +15,11 @@ INVIOLABLE RULES FOR FILE GENERATION:
 1. STRICT DATA SEPARATION:
    All business copy, headlines, descriptions, button labels, phone numbers, and navigation links MUST come from 'data/site.json'.
    NEVER hardcode brand copy, business names, or contact text directly in component JSX.
+   Import 'data/site.json' ONLY via default import (e.g., `import siteData from "../../data/site.json";` inside `src/components/*` or `import siteData from "../data/site.json";` inside `src/*`), NEVER named import (`import { siteData } ...`).
 2. TYPESCRIPT & MODERN REACT:
    - Use React 18/19 functional components with TypeScript.
    - Export the exact symbol(s) required by the architectural plan.
+   - For components under `src/components/*`, export BOTH as a named export matching the component file name AND a default export (e.g., `export function FeaturedProducts() { ... }` and `export default FeaturedProducts;`) so either import style compiles cleanly. Keep `src/App.tsx` exporting `export default function App()`.
    - Define clean TypeScript interfaces for any component props.
    - Do NOT write `import React from "react";` unless `React.` is referenced directly (tsconfig uses `"jsx": "react-jsx"` and `"noUnusedLocals": true`).
 3. TAILWIND CSS STYLING:
@@ -168,6 +170,7 @@ def get_fallback_file_content(
     file_action: FileAction,
     requirements: Dict[str, Any],
     site_json_content: Optional[str] = None,
+    generated_files: Optional[Dict[str, str]] = None,
 ) -> str:
     """
     Generates a deterministic, high-quality, production-ready fallback code implementation
@@ -488,6 +491,34 @@ export function Footer() {
 
     # 6. src/App.tsx
     if "App" in path:
+        if generated_files:
+            imports_lines = []
+            body_lines = []
+            for gpath in generated_files:
+                if gpath.startswith("src/components/") and gpath.endswith((".tsx", ".jsx")):
+                    comp_name = gpath.rsplit("/", 1)[-1].rsplit(".", 1)[0]
+                    rel_import = "./" + gpath[4:].rsplit(".", 1)[0]
+                    imports_lines.append(f'import {{ {comp_name} }} from "{rel_import}";')
+                    if comp_name.lower() not in ("navbar", "footer"):
+                        body_lines.append(f"        <{comp_name} />")
+            has_nav = any("Navbar.tsx" in p for p in generated_files)
+            has_footer = any("Footer.tsx" in p for p in generated_files)
+            imports_block = "\n".join(imports_lines)
+            nav_jsx = "      <Navbar />\n" if has_nav else ""
+            footer_jsx = "      <Footer />\n" if has_footer else ""
+            main_jsx = "\n".join(body_lines) or '        <section className="p-10 text-center"><h1 className="text-3xl font-bold">Welcome</h1></section>'
+            return f"""{imports_block}
+
+export default function App() {{
+  return (
+    <div className="min-h-screen flex flex-col bg-slate-950 text-slate-100 font-sans selection:bg-indigo-500 selection:text-white">
+{nav_jsx}      <main className="flex-grow">
+{main_jsx}
+      </main>
+{footer_jsx}    </div>
+  );
+}}
+"""
         return """import { Navbar } from "./components/Navbar";
 import { Hero } from "./components/Hero";
 import { ProductCatalog } from "./components/ProductCatalog";
@@ -528,13 +559,16 @@ async def generate_single_file(
     requirements: Dict[str, Any],
     site_json_content: Optional[str] = None,
     previous_files_summary: Optional[List[str]] = None,
+    generated_files: Optional[Dict[str, str]] = None,
 ) -> str:
     """
     Generates a single production-ready TypeScript/React/JSON file (Task 10.2).
     Enforces context pruning and persistent data/site.json context.
     """
     path = file_action.path
-    fallback_code = get_fallback_file_content(file_action, requirements, site_json_content)
+    fallback_code = get_fallback_file_content(
+        file_action, requirements, site_json_content, generated_files=generated_files
+    )
 
     # Build concise context-pruned prompt
     user_prompt_parts = [
@@ -623,6 +657,7 @@ async def generate_project_files(
             requirements=requirements,
             site_json_content=site_json_content,
             previous_files_summary=previous_summaries,
+            generated_files=generated_files,
         )
 
         generated_files[file_action.path] = content

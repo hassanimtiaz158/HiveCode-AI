@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   BookOpenCheck,
   Briefcase,
@@ -96,11 +96,18 @@ export function AppLayout({ children, title, subtitle, actions }) {
   const plans = useWorkspace((state) => state.plans);
   const subscription = useWorkspace((state) => state.subscription);
   const usageCounter = useWorkspace((state) => state.usageCounter);
+  const loadSubscriptionData = useWorkspace((state) => state.loadSubscriptionData);
 
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   const role = getUserRole(user);
+
+  useEffect(() => {
+    if (user?.id && role === "user" && plans.length === 0) {
+      loadSubscriptionData().catch(() => {});
+    }
+  }, [user?.id, role, plans.length, loadSubscriptionData]);
   const navGroups = ROLE_NAV_GROUPS[role] || ROLE_NAV_GROUPS.user;
   const roleHome = getDefaultHomeForRole(role);
   const displayName = user?.full_name?.trim() || "User";

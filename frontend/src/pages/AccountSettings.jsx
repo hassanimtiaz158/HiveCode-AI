@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { KeyRound, Shield, Trash2, User } from "lucide-react";
 import { Link } from "react-router-dom";
 import { AppLayout } from "../components/site/AppLayout";
@@ -9,12 +10,22 @@ import { getUserRole } from "../utils/roles";
 export function AccountSettings() {
   const user = useAuth((state) => state.user);
   const sessions = useWorkspace((state) => state.sessions);
+  const loadSessions = useWorkspace((state) => state.loadSessions);
   const revokeSession = useWorkspace((state) => state.revokeSession);
   const plans = useWorkspace((state) => state.plans);
   const subscription = useWorkspace((state) => state.subscription);
+  const loadSubscriptionData = useWorkspace((state) => state.loadSubscriptionData);
 
   const role = getUserRole(user);
-  const activePlan = plans.find((p) => p.id === subscription.plan_id) || plans[0];
+
+  useEffect(() => {
+    loadSessions().catch(() => {});
+    if (role === "user") {
+      loadSubscriptionData().catch(() => {});
+    }
+  }, [role, loadSessions, loadSubscriptionData]);
+
+  const activePlan = plans.find((p) => p.id === subscription.plan_id) || plans[0] || { name: "Free Starter" };
 
   return (
     <AppLayout

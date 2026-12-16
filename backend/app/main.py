@@ -13,12 +13,19 @@ if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
+from app.api.admin import router as admin_router
 from app.api.auth import router as auth_router
-from app.core.config import settings
-
-from app.api.voice import router as voice_router
+from app.api.deployments import router as deployments_router
+from app.api.developers import router as developers_router
 from app.api.graph import router as graph_router
+from app.api.ledger import router as ledger_router
+from app.api.projects import router as projects_router
+from app.api.subscriptions import router as subscriptions_router
+from app.api.voice import router as voice_router
+from app.core.config import settings
+from app.sandbox.runner import PREVIEWS_ROOT
 
 # Configure structured logging for observability
 logging.basicConfig(
@@ -47,6 +54,16 @@ app.add_middleware(
 app.include_router(auth_router, prefix="/api/v1")
 app.include_router(voice_router, prefix="/api/v1")
 app.include_router(graph_router, prefix="/api/v1")
+app.include_router(projects_router, prefix="/api/v1")
+app.include_router(developers_router, prefix="/api/v1")
+app.include_router(deployments_router, prefix="/api/v1")
+app.include_router(subscriptions_router, prefix="/api/v1")
+app.include_router(ledger_router, prefix="/api/v1")
+app.include_router(admin_router, prefix="/api/v1")
+
+# Mount verified generated site previews (served cleanly in iframe & browser)
+PREVIEWS_ROOT.mkdir(parents=True, exist_ok=True)
+app.mount("/previews", StaticFiles(directory=str(PREVIEWS_ROOT), html=True), name="previews")
 
 @app.get("/health", summary="Health Check")
 @app.get("/healthz", summary="Health Check")
